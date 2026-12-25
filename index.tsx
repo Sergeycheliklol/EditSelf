@@ -17,9 +17,7 @@ import {
     Channel,
     DisplayProfile,
     Message,
-    Participant,
     ReferencedMessage,
-    SortedVoiceStateEntry,
     User
 } from "@vencord/discord-types";
 import { onceReady } from "@webpack";
@@ -31,8 +29,6 @@ import {
     IconUtils,
     Menu,
     React,
-    SortedVoiceStateStore,
-    SpeakingStore,
     useEffect,
     useMemo,
     UserProfileStore,
@@ -54,6 +50,8 @@ import {
     OverrideFlags,
     refreshDiscordUI,
     settings,
+    SortedVoiceStateStore,
+    SpeakingStore,
     toDiscordDisplayNameStyles,
     UserOverride,
     UserTag,
@@ -311,26 +309,71 @@ const rawProfileCache = new WeakMap<object, {
     value: any;
 }>();
 
-const participantCache = new WeakMap<Participant, {
+interface VoiceParticipant {
+    user?: User;
+    userNick?: string;
+    userAvatarDecoration?: AvatarDecorationData | null;
+    speaking?: boolean;
+    latched?: boolean;
+    lastSpoke?: number;
+    ringing?: boolean;
+    soundsharing?: boolean;
+    userVideo?: boolean;
+    localVideoDisabled?: boolean;
+    streamId?: string | null;
+    voiceDb?: number;
+    voiceState?: {
+        guildId?: string | null;
+        channelId?: string | null;
+        selfMute?: boolean;
+        selfDeaf?: boolean;
+        mute?: boolean;
+        deaf?: boolean;
+        selfVideo?: boolean;
+        selfStream?: boolean;
+        suppress?: boolean;
+    } | null;
+    [key: string]: any;
+}
+
+interface VoiceStateListEntry {
+    user?: User;
+    nick?: string;
+    member?: { nick?: string | null; } | null;
+    voiceState?: {
+        guildId?: string | null;
+        channelId?: string | null;
+        selfMute?: boolean;
+        selfDeaf?: boolean;
+        mute?: boolean;
+        deaf?: boolean;
+        selfVideo?: boolean;
+        selfStream?: boolean;
+        suppress?: boolean;
+    } | null;
+    [key: string]: any;
+}
+
+const participantCache = new WeakMap<VoiceParticipant, {
     key: string;
-    value: Participant;
+    value: VoiceParticipant;
 }>();
 
-const participantListCache = new WeakMap<readonly Participant[], {
-    value: Participant[];
+const participantListCache = new WeakMap<readonly VoiceParticipant[], {
+    value: VoiceParticipant[];
 }>();
 
-const voiceEntryCache = new WeakMap<SortedVoiceStateEntry, {
+const voiceEntryCache = new WeakMap<VoiceStateListEntry, {
     key: string;
-    value: SortedVoiceStateEntry;
+    value: VoiceStateListEntry;
 }>();
 
-const voiceEntryListCache = new WeakMap<readonly SortedVoiceStateEntry[], {
-    value: SortedVoiceStateEntry[];
+const voiceEntryListCache = new WeakMap<readonly VoiceStateListEntry[], {
+    value: VoiceStateListEntry[];
 }>();
 
-const voiceStatesMapCache = new WeakMap<Record<string, SortedVoiceStateEntry[]>, {
-    value: Record<string, SortedVoiceStateEntry[]>;
+const voiceStatesMapCache = new WeakMap<Record<string, VoiceStateListEntry[]>, {
+    value: Record<string, VoiceStateListEntry[]>;
 }>();
 
 const unpatchVoiceStores: Array<() => void> = [];
@@ -363,15 +406,15 @@ function getVoiceDisplayName(userId: string, channelId?: string | null, fallback
     return fallbackNick ?? undefined;
 }
 
-function getParticipantStateKey(participant: Participant, channelId?: string | null) {
+function getParticipantStateKey(participant: VoiceParticipant, channelId?: string | null) {
     const dataVer = getDataVersion();
     const rtcVer = channelId && getOriginalParticipantsVersion
         ? getOriginalParticipantsVersion(channelId)
         : 0;
 
-    if ("speaking" in participant) {
+    if ("speaking" in participant && participant.user) {
         const vs = participant.voiceState;
-        const speakingNow = getLiveSpeaking(participant.user.id, participant.speaking);
+        const speakingNow = getLiveSpeaking(participant.user.id, Boolean(participant.speaking));
         return [
             dataVer,
             rtcVer,
@@ -406,7 +449,7 @@ function getParticipantStateKey(participant: Participant, channelId?: string | n
     ].join("|");
 }
 
-function applyParticipant<T extends Participant | null | undefined>(participant: T, channelId?: string | null): T {
+function applyParticipant<T extends VoiceParticipant | null | undefined>(participant: T, channelId?: string | null): T {
     if (!participant || !("user" in participant) || !participant.user) {
         return participant;
     }
@@ -447,7 +490,7 @@ function applyParticipant<T extends Participant | null | undefined>(participant:
             }
             : undefined;
 
-        const next: Participant = Object.assign(
+        const next: VoiceParticipant = Object.assign(
             Object.create(Object.getPrototypeOf(participant)),
             participant,
             hasNickChange ? { userNick: nextNick! } : null,
@@ -461,7 +504,7 @@ function applyParticipant<T extends Participant | null | undefined>(participant:
     }
 }
 
-function applyParticipantList<T extends Participant>(list: T[], channelId?: string | null): T[] {
+function applyParticipantList<T extends VoiceParticipant>(list: T[], channelId?: string | null): T[] {
     if (!Array.isArray(list) || !list.length) {
         return list;
     }
@@ -496,7 +539,7 @@ function applyParticipantList<T extends Participant>(list: T[], channelId?: stri
     }
 }
 
-function getVoiceEntryStateKey(entry: SortedVoiceStateEntry) {
+function getVoiceEntryStateKey(entry: VoiceStateListEntry) {
     const dataVer = getDataVersion();
     const vs = entry.voiceState;
     const vsVer = getOriginalVoiceStateVersion
@@ -518,7 +561,7 @@ function getVoiceEntryStateKey(entry: SortedVoiceStateEntry) {
     ].join("|");
 }
 
-function applyVoiceEntry(entry: SortedVoiceStateEntry): SortedVoiceStateEntry {
+function applyVoiceEntry(entry: VoiceStateListEntry): VoiceStateListEntry {
     if (!entry?.user) {
         return entry;
     }
@@ -543,7 +586,7 @@ function applyVoiceEntry(entry: SortedVoiceStateEntry): SortedVoiceStateEntry {
             return cached.value;
         }
 
-        const next: SortedVoiceStateEntry = Object.assign(
+        const next: VoiceStateListEntry = Object.assign(
             Object.create(Object.getPrototypeOf(entry)),
             entry,
             { nick: targetNick }
@@ -556,7 +599,7 @@ function applyVoiceEntry(entry: SortedVoiceStateEntry): SortedVoiceStateEntry {
     }
 }
 
-function applyVoiceEntryList(list: SortedVoiceStateEntry[]): SortedVoiceStateEntry[] {
+function applyVoiceEntryList(list: VoiceStateListEntry[]): VoiceStateListEntry[] {
     if (!Array.isArray(list) || !list.length) {
         return list;
     }
@@ -591,14 +634,14 @@ function applyVoiceEntryList(list: SortedVoiceStateEntry[]): SortedVoiceStateEnt
     }
 }
 
-function applyVoiceStatesRecord(states: Record<string, SortedVoiceStateEntry[]>): Record<string, SortedVoiceStateEntry[]> {
+function applyVoiceStatesRecord(states: Record<string, VoiceStateListEntry[]>): Record<string, VoiceStateListEntry[]> {
     if (!states || typeof states !== "object") {
         return states;
     }
 
     try {
         let changed = false;
-        const next: Record<string, SortedVoiceStateEntry[]> = {};
+        const next: Record<string, VoiceStateListEntry[]> = {};
         const keys = Object.keys(states);
         for (const channelId of keys) {
             const entries = states[channelId];
@@ -982,7 +1025,7 @@ function patchVoiceStores() {
     patchStoreMethod(ChannelRTCStore, "getStreamParticipants", original => channelId =>
         applyParticipantList(original(channelId), channelId)
     );
-    patchStoreMethod(ChannelRTCStore, "getStageSpeakerParticipants", original => channelId =>
+    patchStoreMethod(ChannelRTCStore as any, "getStageSpeakerParticipants", (original: any) => (channelId: string) =>
         applyParticipantList(original(channelId), channelId)
     );
     patchStoreMethod(ChannelRTCStore, "getParticipant", original => (channelId, participantId) =>

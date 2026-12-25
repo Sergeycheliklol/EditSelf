@@ -6,7 +6,7 @@
 
 import { isPluginEnabled } from "@api/PluginManager";
 import { Heading } from "@components/Heading";
-import { Button, Divider, ErrorBoundary, Flex, FormSwitch, Notice, Paragraph } from "@components/index";
+import { Button, Card, Divider, ErrorBoundary, Flex, FormSwitch, Paragraph } from "@components/index";
 import { classNameFactory } from "@utils/css";
 import { saveFile } from "@utils/web";
 import { RenderModalProps, User } from "@vencord/discord-types";
@@ -531,9 +531,11 @@ export function SettingsAbout() {
     return (
         <div className={cl("backup")}>
             {editUsersEnabled && (
-                <Notice.Warning>
-                    The built-in EditUsers plugin is currently enabled and patches the same Discord modules. Disable EditUsers and restart Discord to avoid conflicts with EditSelf.
-                </Notice.Warning>
+                <Card variant="warning">
+                    <Paragraph>
+                        The built-in EditUsers plugin is currently enabled and patches the same Discord modules. Disable EditUsers and restart Discord to avoid conflicts with EditSelf.
+                    </Paragraph>
+                </Card>
             )}
             <section className={cl("section")}>
                 <Heading>Your Account</Heading>

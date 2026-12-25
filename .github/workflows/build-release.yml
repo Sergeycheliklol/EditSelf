@@ -1,0 +1,102 @@
+name: Build Windows Installer (Vencord & Equicord)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.2)"
+        required: true
+        default: "v1.0.2"
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout EditSelf
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Clone official Vencord & Equicord
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/Vendicated/Vencord.git _build/Vencord
+          git clone --depth 1 https://github.com/Equicord/Equicord.git _build/Equicord
+
+      - name: Copy EditSelf plugin files into both repos
+        shell: pwsh
+        run: |
+          foreach ($repo in @("_build/Vencord", "_build/Equicord")) {
+            $target = Join-Path $repo "src/userplugins/editSelf"
+            New-Item -ItemType Directory -Force -Path $target | Out-Null
+            Get-ChildItem -Path "." -File | Where-Object { $_.Extension -in ".ts", ".tsx", ".css" } | ForEach-Object {
+              Copy-Item -Path $_.FullName -Destination $target -Force
+            }
+          }
+
+      - name: Download official CLI patchers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path _build/cli | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/Vencord/Installer/releases/latest/download/VencordInstallerCli.exe" -OutFile "_build/cli/VencordInstallerCli.exe" -UseBasicParsing
+          Invoke-WebRequest -Uri "https://github.com/Equicord/Equilotl/releases/latest/download/EquilotlCli.exe" -OutFile "_build/cli/EquilotlCli.exe" -UseBasicParsing
+
+      - name: Build Vencord standalone with EditSelf
+        shell: pwsh
+        working-directory: _build/Vencord
+        run: |
+          $pkg = Get-Content "package.json" -Raw | ConvertFrom-Json
+          $pm = if ($pkg.packageManager) { $pkg.packageManager } else { "pnpm" }
+          npx --yes $pm install --frozen-lockfile --ignore-scripts
+          node --require=./scripts/suppressExperimentalWarnings.js scripts/build/build.mjs --standalone --disable-updater
+
+      - name: Build Equicord standalone with EditSelf
+        shell: pwsh
+        working-directory: _build/Equicord
+        run: |
+          $pkg = Get-Content "package.json" -Raw | ConvertFrom-Json
+          $pm = if ($pkg.packageManager) { $pkg.packageManager } else { "pnpm" }
+          npx --yes $pm install --frozen-lockfile --ignore-scripts
+          node --require=./scripts/suppressExperimentalWarnings.js scripts/build/build.mjs --standalone --disable-updater
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const asar = require("@electron/asar");
+            const stage = path.resolve("dist/desktop-clean");
+            fs.rmSync(stage, { recursive: true, force: true });
+            fs.mkdirSync(stage, { recursive: true });
+            for (const f of ["patcher.js", "preload.js", "renderer.js", "renderer.css"]) {
+              fs.copyFileSync(path.resolve("dist/desktop", f), path.join(stage, f));
+            }
+            fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({ name: "equicord", main: "patcher.js" }));
+            asar.createPackage(stage, path.resolve("dist/desktop.asar"));
+          '
+
+      - name: Compile EditSelfInstaller.exe
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer/build-installer.ps1 `
+            -VencordDistDir "_build/Vencord/dist" `
+            -VencordCliPath "_build/cli/VencordInstallerCli.exe" `
+            -EquicordAsarPath "_build/Equicord/dist/desktop.asar" `
+            -EquilotlCliPath "_build/cli/EquilotlCli.exe" `
+            -OutputExe "_build/out/EditSelfInstaller.exe"
+          & "_build/out/EditSelfInstaller.exe" --verify
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: EditSelf ${{ inputs.tag }}
+          make_latest: true
+          generate_release_notes: true
+          files: |
+            _build/out/EditSelfInstaller.exe
+            _build/Equicord/dist/desktop.asar

@@ -42,19 +42,22 @@
 
 ---
 
-## Установка для обычных пользователей (Windows, в 1 клик)
+## Установка для обычных пользователей (Windows, `.exe` установщик в 1 клик)
 
-Не требуется Node.js, Git или самостоятельная сборка — всё уже вшито в готовую сборку Equicord.
+Не требуется Node.js, Git, Python или самостоятельная сборка — готовые сборки **Vencord** и **Equicord** с уже вшитым **EditSelf** и официальные CLI-патчеры (`VencordInstallerCli.exe` / `EquilotlCli.exe`) упакованы внутри одного офлайн-файла **`.exe`**.
 
-1. Перейдите в раздел **[Releases](https://github.com/Sergeycheliklol/EditSelf/releases/latest)** и скачайте архив **`EditSelf-Equicord-Release.zip`**.
-2. Распакуйте **весь** архив в любую папку.
-3. Запустите **`install.bat`** и выберите ветку Discord (по умолчанию `1` — Discord Stable).
-   Скрипт сам закроет Discord, скопирует готовую сборку Equicord + EditSelf в `%AppData%\Equicord\EditSelfBuild`, пропатчит клиент через `EquilotlCli.exe` и запустит Discord.
-4. Откройте **Настройки Discord → Equicord → Плагины (Plugins)** и включите **`EditSelf`** (при необходимости отключите **`EditUsers`**).
-5. Нажмите **ПКМ по панели аккаунта** в левом нижнем углу и выберите **Edit Self**.
+1. Перейдите в раздел **[Releases](https://github.com/Sergeycheliklol/EditSelf/releases/latest)** и скачайте **`EditSelfInstaller.exe`**.
+2. Запустите **`EditSelfInstaller.exe`**.
+   - Установщик автоматически определит установленный Discord (Stable / PTB / Canary) и наличие Vencord или Equicord.
+   - Выберите **`[1]` Vencord** или **`[2]` Equicord** (или просто нажмите **Enter** для рекомендованного варианта).
+   - Установщик сам закроет Discord, безопасно обновит файлы выбранного клиента (сохранив все ваши настройки и плагины), пропатчит Discord и запустит его заново.
+3. Откройте **Настройки Discord → Vencord / Equicord → Плагины (Plugins)** и включите **`EditSelf`** (при необходимости отключите **`EditUsers`**).
+4. Нажмите **ПКМ по панели аккаунта** в левом нижнем углу и выберите **Edit Self**.
 
-> Для удаления патча и возврата обычного Discord запустите **`uninstall.bat`** из того же архива.  
-> В релизе также доступны отдельные файлы `EquilotlCli.exe`, `desktop.asar` и `equibop.asar` для ручной установки.
+> **Дополнительные возможности `EditSelfInstaller.exe`:**
+> - Пункт **`[3]` Удалить патч** полностью возвращает оригинальный Discord.
+> - Поддерживаются CLI-флаги для автоматизации: `--vencord`, `--equicord`, `--uninstall`, `--branch stable|ptb|canary|auto`, `--no-launch`, `--no-pause`, `--verify`, `--help`.
+> - В релизе также доступны архив `EditSelf-Equicord-Release.zip` и отдельные файлы `desktop.asar` / `equibop.asar` для ручной установки.
 
 ---
 
@@ -103,15 +106,21 @@ All changes are **client-side (local only)** and persist across Discord restarts
 > - Disable the built-in **EditUsers** plugin while using **EditSelf** to prevent patch conflicts.
 > - If you use Equicord's **Declutter** plugin, disable **Remove Profile Frame** in its settings so profile frames are not hidden.
 
-### Quick Install for Users (Windows, 1-Click)
+### Quick Install for Users (Windows, 1-Click `.exe` Installer)
 
-1. Open **[Releases](https://github.com/Sergeycheliklol/EditSelf/releases/latest)** and download **`EditSelf-Equicord-Release.zip`**.
-2. Extract **all** files from the archive into any folder.
-3. Run **`install.bat`** and select your Discord branch (default `1` — Stable). It will copy the prebuilt Equicord + EditSelf bundle to `%AppData%\Equicord\EditSelfBuild`, patch Discord via `EquilotlCli.exe`, and launch Discord.
-4. Open **User Settings → Equicord → Plugins** and enable **`EditSelf`** (disable **`EditUsers`** if enabled).
-5. Right-click your account panel in the bottom-left corner → **Edit Self**.
+No Node.js, Git, Python, or manual building required — clean standalone **Vencord** and **Equicord** builds with **EditSelf** baked in, along with both official CLI patchers (`VencordInstallerCli.exe` and `EquilotlCli.exe`), are bundled inside a single offline executable.
 
-> Run **`uninstall.bat`** to cleanly restore vanilla Discord. Standalone `EquilotlCli.exe`, `desktop.asar`, and `equibop.asar` are also attached to the release.
+1. Open **[Releases](https://github.com/Sergeycheliklol/EditSelf/releases/latest)** and download **`EditSelfInstaller.exe`**.
+2. Run **`EditSelfInstaller.exe`**:
+   - Automatically detects installed Discord branches (Stable / PTB / Canary) and any existing Vencord or Equicord setup;
+   - Choose **`[1]` Vencord** or **`[2]` Equicord** (or press **Enter** for the recommended option);
+   - Automatically closes Discord, deploys the clean build while preserving your settings, patches Discord offline, and relaunches it.
+3. Open **User Settings → Vencord / Equicord → Plugins** and enable **`EditSelf`** (disable **`EditUsers`** if enabled).
+4. Right-click your account panel in the bottom-left corner → **Edit Self**.
+
+> Choose **`[3]`** inside `EditSelfInstaller.exe` (or run `EditSelfInstaller.exe --uninstall`) to restore vanilla Discord.  
+> CLI flags: `--vencord`, `--equicord`, `--uninstall`, `--branch stable|ptb|canary|auto`, `--no-launch`, `--no-pause`, `--verify`, `--help`.  
+> Manual packages (`EditSelf-Equicord-Release.zip`, `desktop.asar`, `equibop.asar`) are also attached to the release.
 
 ### Developer Installation (Build From Source)
 

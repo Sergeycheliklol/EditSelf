@@ -7,7 +7,7 @@
 import { isPluginEnabled } from "@api/PluginManager";
 import { PlainSettings } from "@api/Settings";
 import { Heading } from "@components/Heading";
-import { Button, Card, ErrorBoundary, Flex, Notice, Paragraph, Span } from "@components/index";
+import { Button, Card, ErrorBoundary, Flex, Paragraph, Span } from "@components/index";
 import { classNameFactory } from "@utils/css";
 import { findByCodeLazy } from "@webpack";
 import { SelectedGuildStore, TextInput, useMemo, useState } from "@webpack/common";
@@ -362,9 +362,11 @@ export function CosmeticsEditor({ cosmetics, userAvatarUrl, onSelect, onError, o
             <section className={cl("section")}>
                 <Heading>Cosmetic Overrides</Heading>
                 {declutterHidesFrames && Boolean(cosmetics.profileFrame) && (
-                    <Notice.Warning>
-                        The Declutter plugin currently has "Remove Profile Frame" enabled, which hides all profile frames in Discord. Disable that option in Declutter settings to see your Profile Frame.
-                    </Notice.Warning>
+                    <Card variant="warning">
+                        <Paragraph>
+                            The Declutter plugin currently has "Remove Profile Frame" enabled, which hides all profile frames in Discord. Disable that option in Declutter settings to see your Profile Frame.
+                        </Paragraph>
+                    </Card>
                 )}
                 <Card className={cl("cosmeticList")} defaultPadding={false}>
                     {cosmeticTypes.map(({ key, label }) => (

@@ -9,10 +9,19 @@ import { isPluginEnabled } from "@api/PluginManager";
 import { definePluginSettings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
 import { AvatarDecorationData } from "@vencord/discord-types";
-import { findStoreLazy } from "@webpack";
-import { ChannelRTCStore, GuildMemberStore, IconUtils, React, SortedVoiceStateStore, UserProfileStore, UserStore, VoiceStateStore } from "@webpack/common";
+import { filters, findStoreLazy, waitFor } from "@webpack";
+import { ChannelRTCStore, GuildMemberStore, IconUtils, React, UserProfileStore, UserStore, VoiceStateStore } from "@webpack/common";
 
 const CollectiblesCategoryStore = findStoreLazy("CollectiblesCategoryStore");
+export let SortedVoiceStateStore: any = findStoreLazy("SortedVoiceStateStore");
+export let SpeakingStore: any = findStoreLazy("SpeakingStore");
+
+waitFor(filters.byStoreName("SortedVoiceStateStore"), m => {
+    SortedVoiceStateStore = m;
+});
+waitFor(filters.byStoreName("SpeakingStore"), m => {
+    SpeakingStore = m;
+});
 
 export const logger = new Logger("EditSelf");
 export const DATASTORE_KEY = "EditSelf_Users";
