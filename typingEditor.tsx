@@ -7,9 +7,10 @@
 import { Heading } from "@components/Heading";
 import { Button, Divider, Flex, FormSwitch, Paragraph, Span } from "@components/index";
 import { classNameFactory } from "@utils/css";
-import { EmojiStore, GuildStore, React, TextInput, useMemo, useState } from "@webpack/common";
+import { EmojiStore, GuildStore, React, TextInput, useEffect, useLayoutEffect, useMemo, useRef, useState } from "@webpack/common";
 
 import { TypingEmojiSlot, TypingIndicatorOverride } from "./data";
+import { getLocalImage, getTypingImageKind } from "./images";
 
 const cl = classNameFactory("vc-editSelf-");
 
@@ -93,18 +94,38 @@ const DEFAULT_STARTER_EMOJIS: [TypingEmojiSlot, TypingEmojiSlot, TypingEmojiSlot
     { name: "⚡" }
 ];
 
+export interface DiscordTypingEmojiEntry {
+    id?: string;
+    name: string;
+    animated?: boolean;
+    editSelfImageUrl?: string;
+    editSelfLocalSlot?: 0 | 1 | 2;
+    editSelfUserId?: string;
+}
+
 export interface DiscordTypingIndicatorConfig {
-    emojis: Array<{ id?: string; name: string; animated?: boolean; }>;
+    emojis: DiscordTypingEmojiEntry[];
     animation: number;
     typingSuggestion: number;
     editSelfOverride?: boolean;
     editSelfCustomText?: string;
 }
 
-const typingConfigCache = new WeakMap<TypingIndicatorOverride, DiscordTypingIndicatorConfig>();
+const typingConfigCache = new WeakMap<TypingIndicatorOverride, {
+    userId?: string;
+    config: DiscordTypingIndicatorConfig;
+}>();
 
 function isRussianLocale(): boolean {
     return typeof navigator !== "undefined" && /^ru/i.test(navigator.language || "");
+}
+
+export function isTypingSlotFilled(slot?: TypingEmojiSlot | null): slot is TypingEmojiSlot {
+    return Boolean(slot && (slot.id || slot.imageUrl || slot.localSlot !== undefined || slot.name));
+}
+
+export function isCustomImageSlot(slot?: TypingEmojiSlot | null): boolean {
+    return Boolean(slot && (slot.localSlot !== undefined || slot.imageUrl));
 }
 
 export function getTypingEmojiCdnUrl(slot: TypingEmojiSlot, size = 48): string | undefined {
@@ -112,6 +133,49 @@ export function getTypingEmojiCdnUrl(slot: TypingEmojiSlot, size = 48): string |
     const cdn = window.GLOBAL_ENV?.CDN_HOST || "cdn.discordapp.com";
     const ext = slot.animated ? "gif" : "webp";
     return `https://${cdn}/emojis/${slot.id}.${ext}?size=${size}&quality=lossless`;
+}
+
+export function resolveTypingSlotImageUrl(
+    slot: TypingEmojiSlot,
+    size = 48,
+    localSlotUrls?: readonly (string | undefined)[],
+    userId?: string
+): string | undefined {
+    if (slot.localSlot !== undefined) {
+        return localSlotUrls?.[slot.localSlot]
+            ?? (userId ? getLocalImage(userId, getTypingImageKind(slot.localSlot)) : undefined);
+    }
+    if (slot.imageUrl) {
+        return slot.imageUrl;
+    }
+    return getTypingEmojiCdnUrl(slot, size);
+}
+
+export function useTypingBlobUrls(
+    blobs?: readonly [Blob | undefined, Blob | undefined, Blob | undefined]
+): [string | undefined, string | undefined, string | undefined] {
+    const b0 = blobs?.[0];
+    const b1 = blobs?.[1];
+    const b2 = blobs?.[2];
+    const [urls, setUrls] = useState<[string | undefined, string | undefined, string | undefined]>([
+        undefined,
+        undefined,
+        undefined
+    ]);
+
+    useLayoutEffect(() => {
+        const u0 = b0 ? URL.createObjectURL(b0) : undefined;
+        const u1 = b1 ? URL.createObjectURL(b1) : undefined;
+        const u2 = b2 ? URL.createObjectURL(b2) : undefined;
+        setUrls([u0, u1, u2]);
+        return () => {
+            if (u0) URL.revokeObjectURL(u0);
+            if (u1) URL.revokeObjectURL(u1);
+            if (u2) URL.revokeObjectURL(u2);
+        };
+    }, [b0, b1, b2]);
+
+    return urls;
 }
 
 export function getTypingSuggestionPhrase(suggestion: number, ru = isRussianLocale()): string {
@@ -142,26 +206,44 @@ export function getChatTypingAnimationClass(
         return getTypingAnimationClass(anim);
     }
     // For native animations (1=Pulse, 2=Ring, 3=Wave), prefer Discord's native class when 3 emojis are present,
-    // and fall back to our matching CSS animation when using 1-2 custom emojis.
+    // and fall back to our matching CSS animation when using 1-2 custom items.
     return nativeClass ?? getTypingAnimationClass(anim);
 }
 
-export function buildDiscordTypingConfig(override?: TypingIndicatorOverride | null): DiscordTypingIndicatorConfig | null {
+export function buildDiscordTypingConfig(
+    override?: TypingIndicatorOverride | null,
+    userId?: string
+): DiscordTypingIndicatorConfig | null {
     if (!override?.enabled) {
         return null;
     }
 
     const cached = typingConfigCache.get(override);
-    if (cached) {
-        return cached;
+    if (cached && cached.userId === userId) {
+        return cached.config;
     }
 
-    const emojis = override.emojis
-        .filter((slot): slot is TypingEmojiSlot => Boolean(slot && (slot.id || slot.name)))
-        .map(slot => slot.id
-            ? { id: slot.id, name: slot.name || "", animated: Boolean(slot.animated) }
-            : { name: slot.name }
-        );
+    const emojis: DiscordTypingEmojiEntry[] = override.emojis
+        .filter(isTypingSlotFilled)
+        .map(slot => {
+            if (slot.localSlot !== undefined) {
+                return {
+                    name: `local:${slot.localSlot}:${slot.name || "img"}`,
+                    editSelfLocalSlot: slot.localSlot,
+                    editSelfUserId: userId
+                };
+            }
+            if (slot.imageUrl) {
+                return {
+                    name: `url:${slot.imageUrl}`,
+                    editSelfImageUrl: slot.imageUrl
+                };
+            }
+            if (slot.id) {
+                return { id: slot.id, name: slot.name || "", animated: Boolean(slot.animated) };
+            }
+            return { name: slot.name };
+        });
 
     const customText = override.customText?.trim();
     const config: DiscordTypingIndicatorConfig = {
@@ -171,12 +253,12 @@ export function buildDiscordTypingConfig(override?: TypingIndicatorOverride | nu
         editSelfOverride: true,
         ...(customText ? { editSelfCustomText: customText } : {})
     };
-    typingConfigCache.set(override, config);
+    typingConfigCache.set(override, { userId, config });
     return config;
 }
 
 export function fromDiscordTypingConfig(
-    raw: { emojis?: Array<{ id?: string; name?: string; animated?: boolean; }>; animation?: number; typingSuggestion?: number; } | null | undefined,
+    raw: { emojis?: Array<DiscordTypingEmojiEntry>; animation?: number; typingSuggestion?: number; } | null | undefined,
     existingCustomText = ""
 ): TypingIndicatorOverride | null {
     if (!raw) {
@@ -192,8 +274,14 @@ export function fromDiscordTypingConfig(
     }
 
     const rawEmojis = Array.isArray(raw.emojis) ? raw.emojis : [];
-    const toSlot = (e?: { id?: string; name?: string; animated?: boolean; }): TypingEmojiSlot | null => {
+    const toSlot = (e?: DiscordTypingEmojiEntry): TypingEmojiSlot | null => {
         if (!e) return null;
+        if (e.editSelfLocalSlot === 0 || e.editSelfLocalSlot === 1 || e.editSelfLocalSlot === 2) {
+            return { name: e.name || `image-${e.editSelfLocalSlot + 1}`, localSlot: e.editSelfLocalSlot };
+        }
+        if (typeof e.editSelfImageUrl === "string" && /^https?:\/\//i.test(e.editSelfImageUrl)) {
+            return { name: "image", imageUrl: e.editSelfImageUrl };
+        }
         if (e.id) {
             return { id: String(e.id), name: e.name || "emoji", animated: Boolean(e.animated) };
         }
@@ -215,21 +303,39 @@ export function fromDiscordTypingConfig(
 export function TypingEmojiGraphic({
     slot,
     size = 16,
-    className
+    className,
+    localSlotUrls,
+    userId
 }: {
     slot: TypingEmojiSlot;
     size?: number;
     className?: string;
+    localSlotUrls?: readonly (string | undefined)[];
+    userId?: string;
 }) {
-    const cdnUrl = getTypingEmojiCdnUrl(slot, Math.max(32, size * 2));
-    if (cdnUrl) {
+    const imgUrl = resolveTypingSlotImageUrl(slot, Math.max(32, size * 2), localSlotUrls, userId);
+    const customImg = isCustomImageSlot(slot);
+
+    if (imgUrl) {
+        const combinedClass = [className, customImg ? cl("typingCustomImg") : undefined].filter(Boolean).join(" ");
         return (
             <img
-                src={cdnUrl}
+                src={imgUrl}
                 alt={slot.name || "emoji"}
-                className={className}
+                className={combinedClass || undefined}
                 style={{ width: size, height: size }}
+                draggable={false}
             />
+        );
+    }
+    if (customImg) {
+        return (
+            <span
+                className={className}
+                style={{ fontSize: Math.max(11, size - 2), lineHeight: 1 }}
+            >
+                🖼️
+            </span>
         );
     }
     return (
@@ -245,17 +351,19 @@ export function TypingEmojiGraphic({
 export function TypingIndicatorPreviewBar({
     displayName,
     typing,
-    compact = false
+    compact = false,
+    localSlotUrls,
+    userId
 }: {
     displayName: string;
     typing: TypingIndicatorOverride | null;
     compact?: boolean;
+    localSlotUrls?: readonly (string | undefined)[];
+    userId?: string;
 }) {
     const ru = isRussianLocale();
     const active = Boolean(typing?.enabled);
-    const filled = typing
-        ? typing.emojis.filter((s): s is TypingEmojiSlot => Boolean(s && (s.id || s.name)))
-        : [];
+    const filled = typing ? typing.emojis.filter(isTypingSlotFilled) : [];
     const animClass = active && filled.length > 0
         ? getTypingAnimationClass(typing?.animation ?? 0)
         : undefined;
@@ -269,11 +377,17 @@ export function TypingIndicatorPreviewBar({
                 <div className={cl("typingEmojiRow")} aria-hidden="true">
                     {filled.map((slot, idx) => (
                         <span
-                            key={`${slot.id ?? slot.name}-${idx}`}
-                            className={cl("typingEmojiItem", animClass ? undefined : undefined) + (animClass ? ` ${animClass}` : "")}
+                            key={`${slot.localSlot ?? slot.imageUrl ?? slot.id ?? slot.name}-${idx}`}
+                            className={cl("typingEmojiItem") + (animClass ? ` ${animClass}` : "")}
                             style={{ animationDelay: `${idx * 0.28}s` }}
                         >
-                            <TypingEmojiGraphic slot={slot} size={compact ? 14 : 16} className={cl("typingEmojiGlyph")} />
+                            <TypingEmojiGraphic
+                                slot={slot}
+                                size={compact ? 16 : 18}
+                                className={cl("typingEmojiGlyph")}
+                                localSlotUrls={localSlotUrls}
+                                userId={userId}
+                            />
                         </span>
                     ))}
                 </div>
@@ -330,22 +444,59 @@ function collectCustomServerEmojis(): CustomServerEmojiEntry[] {
     }
 }
 
+function detectImageBadge(url?: string, isLocal?: boolean, ru = false): string | null {
+    if (isLocal) {
+        return ru ? "Файл с ПК (IndexedDB)" : "Local File (IndexedDB)";
+    }
+    if (!url || !/^https?:\/\//i.test(url)) return null;
+    try {
+        const parsed = new URL(url);
+        const lower = (parsed.searchParams.get("format") || parsed.pathname).toLowerCase();
+        if (lower.endsWith(".gif") || lower === "gif") return "GIF";
+        if (lower.endsWith(".apng") || lower === "apng") return "APNG";
+        if (lower.endsWith(".webp") || lower === "webp") return "WEBP";
+        if (lower.endsWith(".png") || lower === "png") return "PNG";
+        if (lower.endsWith(".svg") || lower === "svg") return "SVG";
+        return "URL";
+    } catch {
+        return "URL";
+    }
+}
+
 export function TypingEditor({
+    userId,
     value,
     previewName,
+    typingBlobs,
     busy,
+    onSelectSlotFile,
+    onClearSlotFile,
+    onClearAllSlotFiles,
+    onDuplicateSlotFileToAll,
     onChange
 }: {
+    userId: string;
     value: TypingIndicatorOverride | null;
     previewName: string;
+    typingBlobs: [Blob | undefined, Blob | undefined, Blob | undefined];
     busy: boolean;
+    onSelectSlotFile(slot: 0 | 1 | 2, file: File): Promise<boolean>;
+    onClearSlotFile(slot: 0 | 1 | 2): void;
+    onClearAllSlotFiles(): void;
+    onDuplicateSlotFileToAll(fromSlot: 0 | 1 | 2): void;
     onChange(next: TypingIndicatorOverride | null): void;
 }) {
     const ru = isRussianLocale();
     const [activeSlot, setActiveSlot] = useState<0 | 1 | 2>(0);
-    const [pickerTab, setPickerTab] = useState<"unicode" | "custom">("unicode");
+    const [pickerTab, setPickerTab] = useState<"unicode" | "custom" | "image">("unicode");
     const [emojiSearch, setEmojiSearch] = useState("");
     const [manualEmojiInput, setManualEmojiInput] = useState("");
+    const [customUrlInput, setCustomUrlInput] = useState("");
+    const [urlError, setUrlError] = useState<string>();
+    const [imgPreviewFailed, setImgPreviewFailed] = useState(false);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const localSlotUrls = useTypingBlobUrls(typingBlobs);
 
     const current: TypingIndicatorOverride = value ?? {
         enabled: false,
@@ -354,6 +505,21 @@ export function TypingEditor({
         suggestion: 0,
         customText: ""
     };
+
+    const activeSlotValue = current.emojis[activeSlot];
+    const activeSlotCustomSrc = activeSlotValue && isCustomImageSlot(activeSlotValue)
+        ? resolveTypingSlotImageUrl(activeSlotValue, 64, localSlotUrls, userId)
+        : undefined;
+
+    useEffect(() => {
+        setCustomUrlInput(activeSlotValue?.imageUrl ?? "");
+        setUrlError(undefined);
+        setImgPreviewFailed(false);
+    }, [activeSlot, activeSlotValue?.imageUrl]);
+
+    useEffect(() => {
+        setImgPreviewFailed(false);
+    }, [activeSlotCustomSrc]);
 
     const serverEmojis = useMemo(() => collectCustomServerEmojis(), []);
 
@@ -382,12 +548,22 @@ export function TypingEditor({
     }
 
     function setSlotEmoji(slotIndex: 0 | 1 | 2, emoji: TypingEmojiSlot | null, autoAdvance = false) {
+        const prevSlot = current.emojis[slotIndex];
         const nextEmojis: [TypingEmojiSlot | null, TypingEmojiSlot | null, TypingEmojiSlot | null] = [
             current.emojis[0],
             current.emojis[1],
             current.emojis[2]
         ];
         nextEmojis[slotIndex] = emoji;
+
+        // Clean up unused local file if slot previously pointed to one and no other slot references it.
+        if (prevSlot?.localSlot !== undefined && emoji?.localSlot !== prevSlot.localSlot) {
+            const stillUsed = nextEmojis.some(s => s?.localSlot === prevSlot.localSlot);
+            if (!stillUsed) {
+                onClearSlotFile(prevSlot.localSlot);
+            }
+        }
+
         update({
             enabled: true,
             emojis: nextEmojis
@@ -397,7 +573,43 @@ export function TypingEditor({
         }
     }
 
+    async function handleFilePicked(file: File) {
+        setUrlError(undefined);
+        const ok = await onSelectSlotFile(activeSlot, file);
+        if (!ok) return;
+        const cleanName = file.name ? file.name.slice(0, 48) : `image-${activeSlot + 1}`;
+        setSlotEmoji(activeSlot, { name: cleanName, localSlot: activeSlot }, false);
+    }
+
+    function handleApplyUrlToSlot() {
+        const trimmed = customUrlInput.trim();
+        if (!trimmed) {
+            setUrlError(ru ? "Вставьте ссылку на картинку или GIF." : "Paste an image or GIF URL first.");
+            return;
+        }
+        if (!/^https?:\/\//i.test(trimmed)) {
+            setUrlError(ru ? "Ссылка должна начинаться с http:// или https://." : "URL must start with http:// or https://.");
+            return;
+        }
+        setUrlError(undefined);
+        setImgPreviewFailed(false);
+        setSlotEmoji(activeSlot, { name: "image", imageUrl: trimmed }, false);
+    }
+
     function fillAllSlots(emoji: TypingEmojiSlot) {
+        if (emoji.localSlot !== undefined) {
+            onDuplicateSlotFileToAll(emoji.localSlot);
+            update({
+                enabled: true,
+                emojis: [
+                    { name: emoji.name, localSlot: 0 },
+                    { name: emoji.name, localSlot: 1 },
+                    { name: emoji.name, localSlot: 2 }
+                ]
+            });
+            return;
+        }
+        onClearAllSlotFiles();
         update({
             enabled: true,
             emojis: [{ ...emoji }, { ...emoji }, { ...emoji }]
@@ -405,6 +617,7 @@ export function TypingEditor({
     }
 
     function surpriseMe() {
+        onClearAllSlotFiles();
         const pool: TypingEmojiSlot[] = [
             ...CURATED_UNICODE_EMOJIS.map(name => ({ name })),
             ...serverEmojis.slice(0, 40).map(e => ({ id: e.id, name: e.name, animated: e.animated }))
@@ -424,6 +637,10 @@ export function TypingEditor({
 
     const filledCount = current.emojis.filter(Boolean).length;
     const samplePhrases = ru ? CUSTOM_PHRASE_SAMPLES_RU : CUSTOM_PHRASE_SAMPLES_EN;
+    const sampleAnimSlot = activeSlotValue ?? current.emojis.find(isTypingSlotFilled) ?? DEFAULT_STARTER_EMOJIS[0];
+    const activeBadgeText = activeSlotValue && isCustomImageSlot(activeSlotValue)
+        ? detectImageBadge(activeSlotValue.imageUrl, activeSlotValue.localSlot !== undefined, ru)
+        : null;
 
     return (
         <div className={cl("typingEditor")}>
@@ -449,7 +666,10 @@ export function TypingEditor({
                                 variant="secondary"
                                 size="small"
                                 disabled={busy}
-                                onClick={() => onChange(null)}
+                                onClick={() => {
+                                    onClearAllSlotFiles();
+                                    onChange(null);
+                                }}
                             >
                                 {ru ? "Сбросить" : "Reset"}
                             </Button>
@@ -459,7 +679,12 @@ export function TypingEditor({
 
                 <div className={cl("typingChatMock")}>
                     <div className={cl("typingMockIndicatorRow")}>
-                        <TypingIndicatorPreviewBar displayName={previewName} typing={current} />
+                        <TypingIndicatorPreviewBar
+                            displayName={previewName}
+                            typing={current}
+                            localSlotUrls={localSlotUrls}
+                            userId={userId}
+                        />
                     </div>
                     <div className={cl("typingMockInputBox")} aria-hidden="true">
                         <span className={cl("typingMockPlus")}>+</span>
@@ -473,8 +698,8 @@ export function TypingEditor({
             <FormSwitch
                 title={ru ? "Включить кастомный индикатор набора текста" : "Enable custom typing indicator"}
                 description={ru
-                    ? "Показывает ваши 3 эмодзи с анимацией и кастомный текст, когда вы печатаете в любом чате или ЛС, а также разблокирует меню «Индикатор набора текста БЕТА» в настройках Discord."
-                    : "Shows your 3 animated emojis and custom phrase whenever you type in any channel or DM, and locally unlocks Discord's Beta Typing Indicator settings without Nitro."}
+                    ? "Показывает ваши 3 эмодзи или картинки/GIF с анимацией и кастомный текст, когда вы печатаете в любом чате или ЛС, а также разблокирует меню «Индикатор набора текста БЕТА» в настройках Discord."
+                    : "Shows your 3 animated emojis or custom images/GIFs and phrase whenever you type in any channel or DM, and locally unlocks Discord's Beta Typing Indicator settings without Nitro."}
                 disabled={busy}
                 value={current.enabled}
                 onChange={enabled => {
@@ -491,13 +716,16 @@ export function TypingEditor({
 
             <section className={cl("section")}>
                 <Flex style={{ justifyContent: "space-between", alignItems: "center" }}>
-                    <Heading>{ru ? "Эмодзи (3 слота вместо точек)" : "Emojis (3 slots replacing dots)"}</Heading>
+                    <Heading>{ru ? "Эмодзи / Картинки (3 слота вместо точек)" : "Emojis / Images (3 slots replacing dots)"}</Heading>
                     {filledCount > 0 && (
                         <Button
                             variant="secondary"
                             size="small"
                             disabled={busy}
-                            onClick={() => update({ emojis: [null, null, null] })}
+                            onClick={() => {
+                                onClearAllSlotFiles();
+                                update({ emojis: [null, null, null] });
+                            }}
                         >
                             {ru ? "Очистить слоты" : "Clear Slots"}
                         </Button>
@@ -505,8 +733,8 @@ export function TypingEditor({
                 </Flex>
                 <Paragraph size="xs" className={cl("description")}>
                     {ru
-                        ? "Выберите слот 1, 2 или 3, затем кликните на стандартный или серверный эмодзи ниже. Если слоты пустые, отображаются стандартные 3 точки."
-                        : "Select slot 1, 2, or 3, then pick any standard or server emoji below. Leave all slots empty to keep Discord's 3 dots."}
+                        ? "Выберите слот #1, #2 или #3, затем выберите эмодзи или загрузите своё фото / GIF с ПК или по ссылке. Если все слоты пустые, отображаются стандартные 3 точки."
+                        : "Select slot #1, #2, or #3, then choose an emoji or upload your own photo/GIF from PC or URL. Leave all slots empty to keep Discord's 3 dots."}
                 </Paragraph>
 
                 <div className={cl("typingSlotsRow")}>
@@ -520,10 +748,16 @@ export function TypingEditor({
                                     disabled={busy}
                                     className={cl("typingSlotBtn", isSelected && "typingSlotBtnActive")}
                                     onClick={() => setActiveSlot(idx)}
-                                    title={ru ? `Слот эмодзи ${idx + 1}` : `Emoji slot ${idx + 1}`}
+                                    title={ru ? `Слот #${idx + 1}` : `Slot #${idx + 1}`}
                                 >
                                     {slot ? (
-                                        <TypingEmojiGraphic slot={slot} size={26} className={cl("typingSlotGraphic")} />
+                                        <TypingEmojiGraphic
+                                            slot={slot}
+                                            size={26}
+                                            className={cl("typingSlotGraphic")}
+                                            localSlotUrls={localSlotUrls}
+                                            userId={userId}
+                                        />
                                     ) : (
                                         <span className={cl("typingSlotEmpty")}>+</span>
                                     )}
@@ -534,7 +768,7 @@ export function TypingEditor({
                                         type="button"
                                         disabled={busy}
                                         className={cl("typingSlotClear")}
-                                        title={ru ? "Убрать эмодзи" : "Clear slot"}
+                                        title={ru ? "Убрать из слота" : "Clear slot"}
                                         onClick={() => setSlotEmoji(idx, null, false)}
                                     >
                                         ×
@@ -544,17 +778,31 @@ export function TypingEditor({
                         );
                     })}
 
-                    {current.emojis[activeSlot] && (
+                    {activeSlotValue && (
                         <Button
                             variant="secondary"
                             size="small"
                             disabled={busy}
-                            onClick={() => fillAllSlots(current.emojis[activeSlot]!)}
+                            onClick={() => fillAllSlots(activeSlotValue)}
                         >
                             {ru ? "Во все 3 слота" : "Fill All 3"}
                         </Button>
                     )}
                 </div>
+
+                <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={({ currentTarget }) => {
+                        const file = currentTarget.files?.[0];
+                        currentTarget.value = "";
+                        if (file) {
+                            void handleFilePicked(file);
+                        }
+                    }}
+                />
 
                 <div className={cl("typingPickerPanel")}>
                     <div className={cl("typingPickerTabs")}>
@@ -574,9 +822,17 @@ export function TypingEditor({
                         >
                             {ru ? `Эмодзи серверов (${serverEmojis.length})` : `Server Emojis (${serverEmojis.length})`}
                         </button>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            className={cl("clanModeBtn", pickerTab === "image" && "clanModeBtnActive")}
+                            onClick={() => setPickerTab("image")}
+                        >
+                            {ru ? "Своё изображение (Файл / URL)" : "Custom Image (File / URL)"}
+                        </button>
                     </div>
 
-                    {pickerTab === "unicode" ? (
+                    {pickerTab === "unicode" && (
                         <>
                             <div className={cl("inputRow")}>
                                 <TextInput
@@ -602,7 +858,10 @@ export function TypingEditor({
                             </div>
                             <div className={cl("typingEmojiGrid")}>
                                 {CURATED_UNICODE_EMOJIS.map(emoji => {
-                                    const activeHere = current.emojis[activeSlot]?.name === emoji && !current.emojis[activeSlot]?.id;
+                                    const activeHere = activeSlotValue?.name === emoji
+                                        && !activeSlotValue?.id
+                                        && !activeSlotValue?.imageUrl
+                                        && activeSlotValue?.localSlot === undefined;
                                     return (
                                         <button
                                             key={emoji}
@@ -618,7 +877,9 @@ export function TypingEditor({
                                 })}
                             </div>
                         </>
-                    ) : (
+                    )}
+
+                    {pickerTab === "custom" && (
                         <>
                             <TextInput
                                 aria-label="Search server emojis"
@@ -639,7 +900,7 @@ export function TypingEditor({
                                             name: emoji.name,
                                             animated: emoji.animated
                                         };
-                                        const activeHere = current.emojis[activeSlot]?.id === emoji.id;
+                                        const activeHere = activeSlotValue?.id === emoji.id;
                                         return (
                                             <button
                                                 key={emoji.id}
@@ -657,6 +918,102 @@ export function TypingEditor({
                             )}
                         </>
                     )}
+
+                    {pickerTab === "image" && (
+                        <div className={cl("typingImageSourceBox")}>
+                            <div className={cl("typingImageSlotHeader")}>
+                                <div className={cl("typingImageSlotThumbWrap")}>
+                                    {activeSlotCustomSrc && !imgPreviewFailed ? (
+                                        <img
+                                            key={activeSlotCustomSrc}
+                                            src={activeSlotCustomSrc}
+                                            alt=""
+                                            className={cl("typingImageSlotThumb")}
+                                            onError={() => setImgPreviewFailed(true)}
+                                        />
+                                    ) : (
+                                        <div className={cl("typingImageSlotPlaceholder")}>
+                                            #{activeSlot + 1}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className={cl("typingImageSlotMeta")}>
+                                    <Flex style={{ alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                                        <Span size="sm" weight="semibold">
+                                            {ru ? `Своё фото / GIF для слота #${activeSlot + 1}` : `Custom Photo / GIF for Slot #${activeSlot + 1}`}
+                                        </Span>
+                                        {activeBadgeText && (
+                                            <span className={cl("formatChip")}>{activeBadgeText}</span>
+                                        )}
+                                    </Flex>
+                                    <Paragraph size="xs" className={cl("description")}>
+                                        {ru
+                                            ? "Поддерживаются PNG, анимированные GIF, WebP, APNG, JPEG и SVG. Локальные файлы сохраняются в IndexedDB и не сбрасываются после перезапуска."
+                                            : "Supports PNG, animated GIF, WebP, APNG, JPEG, and SVG. Local files persist in IndexedDB across restarts."}
+                                    </Paragraph>
+                                    <Flex gap="8px" style={{ flexWrap: "wrap" }}>
+                                        <Button
+                                            variant="primary"
+                                            size="small"
+                                            disabled={busy}
+                                            onClick={() => fileInputRef.current?.click()}
+                                        >
+                                            {ru ? "Загрузить с ПК" : "Upload from PC"}
+                                        </Button>
+                                        {activeSlotValue && isCustomImageSlot(activeSlotValue) && (
+                                            <Button
+                                                variant="secondary"
+                                                size="small"
+                                                disabled={busy}
+                                                onClick={() => setSlotEmoji(activeSlot, null, false)}
+                                            >
+                                                {ru ? "Убрать из слота" : "Remove from Slot"}
+                                            </Button>
+                                        )}
+                                    </Flex>
+                                </div>
+                            </div>
+
+                            <div className={cl("typingImageUrlSection")}>
+                                <Span size="xs" weight="semibold">
+                                    {ru ? `Прямая ссылка (URL) в слот #${activeSlot + 1}` : `Direct Image / GIF URL for Slot #${activeSlot + 1}`}
+                                </Span>
+                                <div className={cl("inputRow")}>
+                                    <TextInput
+                                        aria-label="Custom typing slot image URL"
+                                        placeholder="https://example.com/icon.gif (.gif, .png, .webp, .apng)"
+                                        value={customUrlInput}
+                                        disabled={busy}
+                                        onChange={val => {
+                                            setCustomUrlInput(val);
+                                            setUrlError(undefined);
+                                        }}
+                                    />
+                                    <Button
+                                        variant="secondary"
+                                        size="small"
+                                        disabled={busy || !customUrlInput.trim()}
+                                        onClick={handleApplyUrlToSlot}
+                                    >
+                                        {ru ? "Применить в слот" : "Apply to Slot"}
+                                    </Button>
+                                </div>
+                                {urlError && (
+                                    <Paragraph size="xs" className={cl("urlErrorText")}>
+                                        {urlError}
+                                    </Paragraph>
+                                )}
+                                {imgPreviewFailed && activeSlotValue?.imageUrl && (
+                                    <Paragraph size="xs" className={cl("urlErrorText")}>
+                                        {ru
+                                            ? "Не удалось загрузить превью по этой ссылке. Убедитесь, что ссылка ведёт напрямую на картинку или GIF."
+                                            : "Could not load preview from this URL. Make sure it points directly to an image or GIF."}
+                                    </Paragraph>
+                                )}
+                            </div>
+                        </div>
+                    )}
                 </div>
             </section>
 
@@ -666,14 +1023,13 @@ export function TypingEditor({
                 <Heading>{ru ? "Анимация движения эмодзи" : "Emoji Animation"}</Heading>
                 <Paragraph size="xs" className={cl("description")}>
                     {ru
-                        ? "Выберите официальную анимацию Discord (Пусто, Пульсация, Кольцо, Волна) или дополнительную локальную анимацию EditSelf."
-                        : "Choose an official Discord animation (None, Pulse, Ring, Wave) or a bonus local EditSelf animation."}
+                        ? "Выберите официальную анимацию Discord (Пусто, Пульсация, Кольцо, Волна) или дополнительную локальную анимацию EditSelf — работает и для эмодзи, и для ваших фото/GIF."
+                        : "Choose an official Discord animation (None, Pulse, Ring, Wave) or a bonus local EditSelf animation — works for both emojis and custom images/GIFs."}
                 </Paragraph>
 
                 <div className={cl("typingAnimGrid")}>
                     {TYPING_ANIMATION_OPTIONS.map(opt => {
                         const selected = current.animation === opt.id;
-                        const sampleSlot = current.emojis[0] ?? DEFAULT_STARTER_EMOJIS[0];
                         return (
                             <button
                                 key={opt.id}
@@ -685,7 +1041,13 @@ export function TypingEditor({
                                 <span
                                     className={cl("typingAnimDemo") + (opt.cssMod ? ` ${cl(opt.cssMod)}` : "")}
                                 >
-                                    <TypingEmojiGraphic slot={sampleSlot} size={18} className={cl("typingEmojiGlyph")} />
+                                    <TypingEmojiGraphic
+                                        slot={sampleAnimSlot}
+                                        size={18}
+                                        className={cl("typingEmojiGlyph")}
+                                        localSlotUrls={localSlotUrls}
+                                        userId={userId}
+                                    />
                                 </span>
                                 <span className={cl("typingAnimLabel")}>
                                     {ru ? opt.labelRu : opt.label}

@@ -151,6 +151,25 @@ export function decodePresetCode(rawCode: string): UserOverride {
         };
     }
 
+    if (candidate.typingIndicator && Array.isArray(candidate.typingIndicator.emojis)) {
+        const sanitizedSlots = candidate.typingIndicator.emojis.slice(0, 3).map(slot => {
+            if (!slot || typeof slot !== "object") return null;
+            if (slot.imageUrl !== undefined) {
+                return isSafeHttpUrl(slot.imageUrl)
+                    ? { name: typeof slot.name === "string" ? slot.name : "image", imageUrl: slot.imageUrl.trim() }
+                    : null;
+            }
+            if (slot.localSlot !== undefined) {
+                return null;
+            }
+            return slot;
+        });
+        candidate.typingIndicator = {
+            ...candidate.typingIndicator,
+            emojis: [sanitizedSlots[0] ?? null, sanitizedSlots[1] ?? null, sanitizedSlots[2] ?? null]
+        };
+    }
+
     const sanitized = sanitizeOverride(candidate);
     if (!sanitized) {
         throw new Error("Preset code contains no usable EditSelf settings.");
@@ -207,8 +226,15 @@ function summarizePreset(override: Partial<UserOverride>): string[] {
     }
     if (hasCustomTypingIndicator(override.typingIndicator)) {
         const ti = override.typingIndicator!;
-        const uni = ti.emojis.filter(e => e && !e.id).map(e => e!.name).join("");
-        tags.push(uni ? `Typing ${uni}` : "Typing");
+        const uni = ti.emojis.filter(e => e && !e.id && !e.imageUrl && e.localSlot == null).map(e => e!.name).join("");
+        const imgCount = ti.emojis.filter(e => e && (e.imageUrl || e.localSlot != null)).length;
+        if (uni) {
+            tags.push(`Typing ${uni}`);
+        } else if (imgCount > 0) {
+            tags.push(`Typing (${imgCount} img)`);
+        } else {
+            tags.push("Typing");
+        }
     }
     if (hasCustomActivity(override.activity)) {
         tags.push(`RPC: ${override.activity?.name || "Activity"}`);

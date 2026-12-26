@@ -43,7 +43,7 @@ import { BadgesEditor } from "./badges";
 import { ClanTagEditor } from "./clanTag";
 import { CosmeticsEditor } from "./cosmetics";
 import { emptyOverride, getUserOverride, hasFlag, logger, OverrideFlags, ProfileThemeOverride, refreshDiscordUI, saveUserOverride, UserOverride, UserTag } from "./data";
-import { exportImages, getImages, ImageChanges, ImageKind, imageTypes, importImages, saveImageChanges, UserImages, validateImage } from "./images";
+import { exportImages, getImages, getTypingImageKind, ImageChanges, ImageKind, imageTypes, importImages, saveImageChanges, UserImages, validateImage } from "./images";
 import { LiveProfilePreview } from "./livePreview";
 import { PresetsEditor } from "./presets";
 import { TitleEditor } from "./titleEditor";
@@ -468,13 +468,16 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
         setBusy(true);
         setError(undefined);
         try {
-            await validateImage(file, kind === "clanIcon");
+            await validateImage(file, kind === "clanIcon" || kind.startsWith("typing"));
             setChanges(changes => ({ ...changes, [kind]: file }));
             if (kind === "avatar" || kind === "banner") {
                 setField(kind === "avatar" ? "avatarUrl" : "bannerUrl", "");
             }
+            return true;
         } catch (error) {
-            setError({ tab: kind === "clanIcon" ? "clan" : kind, message: errorMessage(error) });
+            const errTab: Tab = kind === "clanIcon" ? "clan" : kind.startsWith("typing") ? "typing" : kind as "avatar" | "banner";
+            setError({ tab: errTab, message: errorMessage(error) });
+            return false;
         } finally {
             setBusy(false);
         }
@@ -520,6 +523,17 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
             }
         }
 
+        if (next.typingIndicator && Array.isArray(next.typingIndicator.emojis)) {
+            for (const slot of next.typingIndicator.emojis) {
+                const slotUrl = slot?.imageUrl?.trim();
+                if (slotUrl && !/^https?:\/\//i.test(slotUrl)) {
+                    setError({ tab: "typing", message: "Typing slot image URL must start with http:// or https://." });
+                    setTab("typing");
+                    return false;
+                }
+            }
+        }
+
         setBusy(true);
         setError(undefined);
         try {
@@ -544,6 +558,14 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
     const activeAvatarBlob = changes.avatar === null ? undefined : (changes.avatar ?? images.avatar);
     const activeBannerBlob = changes.banner === null ? undefined : (changes.banner ?? images.banner);
     const activeClanIconBlob = changes.clanIcon === null ? undefined : (changes.clanIcon ?? images.clanIcon);
+    const activeTyping0Blob = changes.typing0 === null ? undefined : (changes.typing0 ?? images.typing0);
+    const activeTyping1Blob = changes.typing1 === null ? undefined : (changes.typing1 ?? images.typing1);
+    const activeTyping2Blob = changes.typing2 === null ? undefined : (changes.typing2 ?? images.typing2);
+    const activeTypingBlobs: [Blob | undefined, Blob | undefined, Blob | undefined] = [
+        activeTyping0Blob,
+        activeTyping1Blob,
+        activeTyping2Blob
+    ];
     const activeAvatarPreview = override.avatarUrl.trim() || user.getAvatarURL();
 
     function renderTab() {
@@ -758,9 +780,31 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                 return (
                     <ErrorBoundary noop={false}>
                         <TypingEditor
+                            userId={user.id}
                             value={override.typingIndicator}
                             previewName={override.username.trim() || user.globalName || user.username}
+                            typingBlobs={activeTypingBlobs}
                             busy={busy}
+                            onSelectSlotFile={(slot, file) => selectImage(getTypingImageKind(slot), file)}
+                            onClearSlotFile={slot => {
+                                const kind = getTypingImageKind(slot);
+                                setChanges(prev => ({ ...prev, [kind]: null }));
+                                setError(undefined);
+                            }}
+                            onClearAllSlotFiles={() => {
+                                setChanges(prev => ({ ...prev, typing0: null, typing1: null, typing2: null }));
+                                setError(undefined);
+                            }}
+                            onDuplicateSlotFileToAll={fromSlot => {
+                                const srcBlob = activeTypingBlobs[fromSlot];
+                                if (!srcBlob) return;
+                                setChanges(prev => ({
+                                    ...prev,
+                                    typing0: srcBlob,
+                                    typing1: srcBlob,
+                                    typing2: srcBlob
+                                }));
+                            }}
                             onChange={next => setField("typingIndicator", next)}
                         />
                     </ErrorBoundary>
@@ -877,6 +921,7 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                             avatarBlob={activeAvatarBlob}
                             bannerBlob={activeBannerBlob}
                             clanIconBlob={activeClanIconBlob}
+                            typingBlobs={activeTypingBlobs}
                         />
                     </ErrorBoundary>
                 </div>
@@ -889,7 +934,7 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                         disabled={busy}
                         onClick={() => {
                             setOverride({ ...emptyOverride });
-                            setChanges({ avatar: null, banner: null, clanIcon: null });
+                            setChanges({ avatar: null, banner: null, clanIcon: null, typing0: null, typing1: null, typing2: null });
                             setError(undefined);
                         }}
                     >

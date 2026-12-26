@@ -92,7 +92,7 @@ import {
     UserTag,
     useUserOverride
 } from "./data";
-import { getLocalImage, loadImages, useLocalImage, useUserAvatarURL } from "./images";
+import { getLocalImage, getTypingImageKind, loadImages, useLocalImage, useUserAvatarURL } from "./images";
 import { openUserEditModal, SettingsAbout } from "./modal";
 import {
     CosmeticType,
@@ -104,6 +104,7 @@ import { startShopIntegration, stopShopIntegration } from "./shopIntegration";
 import { InteractiveStyledName } from "./titleEditor";
 import {
     buildDiscordTypingConfig,
+    DiscordTypingEmojiEntry,
     DiscordTypingIndicatorConfig,
     fromDiscordTypingConfig,
     getChatTypingAnimationClass
@@ -914,11 +915,40 @@ function attachPrimaryGuildGetter(user: any, initialValue?: any): void {
     }
 }
 
+const ChatTypingCustomImage = ErrorBoundary.wrap(function ChatTypingCustomImage({
+    userId,
+    localSlot,
+    imageUrl,
+    alt,
+    className
+}: {
+    userId?: string;
+    localSlot?: 0 | 1 | 2;
+    imageUrl?: string;
+    alt?: string;
+    className: string;
+}) {
+    const localKind = localSlot !== undefined ? getTypingImageKind(localSlot) : undefined;
+    const localSrc = useLocalImage(localKind ? userId : undefined, localKind ?? "typing0");
+    const src = localKind ? localSrc : imageUrl;
+    if (!src) {
+        return null;
+    }
+    return (
+        <img
+            src={src}
+            alt={alt || "typing"}
+            className={`${className} vc-editSelf-chatTypingImg`}
+            draggable={false}
+        />
+    );
+}, { noop: true });
+
 function getUserTypingIndicatorStyle(userId: string | undefined, fallback: any) {
     if (!isPluginEnabled("EditSelf") || !userId) {
         return fallback;
     }
-    const custom = buildDiscordTypingConfig(getUserOverride(userId).typingIndicator);
+    const custom = buildDiscordTypingConfig(getUserOverride(userId).typingIndicator, userId);
     return custom ?? fallback;
 }
 
@@ -1433,7 +1463,7 @@ function patchVoiceStores() {
 
     patchStoreMethod(TypingStore as any, "getCustomTypingIndicatorConfig", (original: any) => (userId: string) => {
         if (isPluginEnabled("EditSelf") && userId) {
-            const custom = buildDiscordTypingConfig(getUserOverride(userId).typingIndicator);
+            const custom = buildDiscordTypingConfig(getUserOverride(userId).typingIndicator, userId);
             if (custom) {
                 return custom;
             }
@@ -1790,10 +1820,16 @@ export default definePlugin({
         {
             find: 'canSelect:!1,size:"reaction"',
             noWarn: true,
-            replacement: {
-                match: /let\{config:(\i),className:(\i)\}=(\i),(\i)=(\i)\[\(0,(\i)\.Zc\)\(\1\)\]/,
-                replace: "let{config:$1,className:$2}=$3,$4=$self.getChatTypingAnimationClass($1,$5[(0,$6.Zc)($1)])"
-            }
+            replacement: [
+                {
+                    match: /let\{config:(\i),className:(\i)\}=(\i),(\i)=(\i)\[\(0,(\i)\.Zc\)\(\1\)\]/,
+                    replace: "let{config:$1,className:$2}=$3,$4=$self.getChatTypingAnimationClass($1,$5[(0,$6.Zc)($1)])"
+                },
+                {
+                    match: /(\i)\.emojis\.map\(\((\i),(\i)\)=>(?=\(0,\i\.jsx\)\(\i\.A,\{className:(\i\(\)\(\i\.\i,\i\)),emojiId:\2\.id,.{0,160}?size:"reaction"\},\3\)\))/,
+                    replace: "$1.emojis.map(($2,$3)=>$self.renderChatTypingSlot($2,$4,$3)??"
+                }
+            ]
         },
         {
             find: '"CustomTypingIndicatorRow"',
@@ -2020,6 +2056,9 @@ export default definePlugin({
     useTypingSync() {
         const currentId = UserStore?.getCurrentUser?.()?.id;
         useUserOverride(currentId);
+        useLocalImage(currentId, "typing0");
+        useLocalImage(currentId, "typing1");
+        useLocalImage(currentId, "typing2");
     },
 
     hasCustomTypingEmojis(config?: DiscordTypingIndicatorConfig | null): boolean {
@@ -2031,6 +2070,29 @@ export default definePlugin({
         nativeClass: string | undefined
     ): string | undefined {
         return getChatTypingAnimationClass(config, nativeClass);
+    },
+
+    renderChatTypingSlot(
+        emoji: DiscordTypingEmojiEntry | null | undefined,
+        className: string,
+        index: number
+    ): React.ReactNode | null {
+        if (!emoji) {
+            return null;
+        }
+        if (emoji.editSelfLocalSlot !== undefined || emoji.editSelfImageUrl) {
+            return (
+                <ChatTypingCustomImage
+                    key={index}
+                    userId={emoji.editSelfUserId ?? UserStore?.getCurrentUser?.()?.id}
+                    localSlot={emoji.editSelfLocalSlot}
+                    imageUrl={emoji.editSelfImageUrl}
+                    alt={emoji.name}
+                    className={className}
+                />
+            );
+        }
+        return null;
     },
 
     formatCustomTypingText(
@@ -2069,7 +2131,9 @@ export default definePlugin({
             }
 
             const hasRealNitro = (currentUser as any)?.[ORIG_PREMIUM_TYPE] === 2;
-            if (hasRealNitro) {
+            const hasCustomImages = Array.isArray(rawStyle?.emojis)
+                && rawStyle.emojis.some((e: any) => e?.editSelfLocalSlot !== undefined || Boolean(e?.editSelfImageUrl));
+            if (hasRealNitro && !hasCustomImages) {
                 try {
                     return await originalPatch();
                 } catch {

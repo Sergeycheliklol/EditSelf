@@ -2536,47 +2536,127 @@
     background: var(--background-tertiary, #1e1f22);
 }
 
+.vc-editSelf-typingImageSourceBox {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm, 8px);
+    border: 1px solid var(--border-subtle);
+    background: var(--background-secondary, #2b2d31);
+}
+
+.vc-editSelf-typingImageSlotHeader {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.vc-editSelf-typingImageSlotThumbWrap {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--background-modifier-accent, #3f4147);
+    background: var(--background-tertiary, #1e1f22);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.vc-editSelf-typingImageSlotThumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.vc-editSelf-typingImageSlotPlaceholder {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-subtle, #b5bac1);
+}
+
+.vc-editSelf-typingImageSlotMeta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+
+.vc-editSelf-typingImageUrlSection {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.vc-editSelf-typingCustomImg {
+    object-fit: cover !important;
+    border-radius: 3px;
+}
+
+/* Real Discord chat typing bar custom image (16x16 / 18x18) */
+.vc-editSelf-chatTypingImg {
+    width: var(--custom-typing-indicator-emoji-size, 16px) !important;
+    height: var(--custom-typing-indicator-emoji-size, 16px) !important;
+    min-width: 16px !important;
+    min-height: 16px !important;
+    object-fit: cover !important;
+    border-radius: 3px !important;
+    display: block !important;
+    flex: 0 0 auto !important;
+}
+
+:is([class*="customIndicatorGlyph_"]):has(.vc-editSelf-chatTypingImg) {
+    width: auto !important;
+    min-width: var(--custom-message-avatar-size, 40px);
+}
+
 /* Official Discord + EditSelf bonus typing emoji animation keyframes (preserve animation-delay stagger!) */
 .vc-editSelf-typingAnim-pulse {
-    animation-name: vc-editSelf-ctiPulse;
-    animation-duration: 1.28s;
-    animation-timing-function: ease-in-out;
-    animation-iteration-count: infinite;
+    animation-name: vc-editSelf-ctiPulse !important;
+    animation-duration: 1.28s !important;
+    animation-timing-function: ease-in-out !important;
+    animation-iteration-count: infinite !important;
 }
 
 .vc-editSelf-typingAnim-ring {
-    animation-name: vc-editSelf-ctiRing;
-    animation-duration: 1.6s;
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
+    animation-name: vc-editSelf-ctiRing !important;
+    animation-duration: 1.6s !important;
+    animation-timing-function: linear !important;
+    animation-iteration-count: infinite !important;
 }
 
 .vc-editSelf-typingAnim-wave {
-    animation-name: vc-editSelf-ctiWave;
-    animation-duration: 1.28s;
-    animation-timing-function: ease-in-out;
-    animation-iteration-count: infinite;
+    animation-name: vc-editSelf-ctiWave !important;
+    animation-duration: 1.28s !important;
+    animation-timing-function: ease-in-out !important;
+    animation-iteration-count: infinite !important;
 }
 
 .vc-editSelf-typingAnim-bounce {
-    animation-name: vc-editSelf-ctiBounce;
-    animation-duration: 1.15s;
-    animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
-    animation-iteration-count: infinite;
+    animation-name: vc-editSelf-ctiBounce !important;
+    animation-duration: 1.15s !important;
+    animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+    animation-iteration-count: infinite !important;
 }
 
 .vc-editSelf-typingAnim-spin {
-    animation-name: vc-editSelf-ctiSpin;
-    animation-duration: 1.4s;
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
+    animation-name: vc-editSelf-ctiSpin !important;
+    animation-duration: 1.4s !important;
+    animation-timing-function: linear !important;
+    animation-iteration-count: infinite !important;
 }
 
 .vc-editSelf-typingAnim-wobble {
-    animation-name: vc-editSelf-ctiWobble;
-    animation-duration: 1.2s;
-    animation-timing-function: ease-in-out;
-    animation-iteration-count: infinite;
+    animation-name: vc-editSelf-ctiWobble !important;
+    animation-duration: 1.2s !important;
+    animation-timing-function: ease-in-out !important;
+    animation-iteration-count: infinite !important;
 }
 
 .stop-animation .vc-editSelf-typingAnim-pulse,
@@ -2585,7 +2665,7 @@
 .stop-animation .vc-editSelf-typingAnim-bounce,
 .stop-animation .vc-editSelf-typingAnim-spin,
 .stop-animation .vc-editSelf-typingAnim-wobble {
-    animation: none;
+    animation: none !important;
 }
 
 @keyframes vc-editSelf-dotPulse {

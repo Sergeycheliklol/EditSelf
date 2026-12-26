@@ -10,7 +10,8 @@ import { React, useCallback } from "@webpack/common";
 
 import { bumpDataVersion, logger, useUserOverride } from "./data";
 
-export type ImageKind = "avatar" | "banner" | "clanIcon";
+export type TypingImageKind = "typing0" | "typing1" | "typing2";
+export type ImageKind = "avatar" | "banner" | "clanIcon" | TypingImageKind;
 export type UserImages = Partial<Record<ImageKind, Blob>>;
 export type ImageChanges = Partial<Record<ImageKind, Blob | null>>;
 
@@ -18,9 +19,15 @@ export const imageTypes = "image/png,image/apng,image/jpeg,image/gif,image/webp,
 export const clanIconTypes = "image/png,image/apng,image/jpeg,image/gif,image/webp,image/avif,image/svg+xml";
 const maxImageSize = 10 * 1024 * 1024;
 const dataUrlPattern = /^data:image\/(?:png|apng|jpeg|gif|webp|avif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
-const imageKinds = ["avatar", "banner", "clanIcon"] as const;
+const imageKinds = ["avatar", "banner", "clanIcon", "typing0", "typing1", "typing2"] as const;
+const dataUrlPreferredKinds = new Set<ImageKind>(["clanIcon", "typing0", "typing1", "typing2"]);
+const maxInlineDataUrlBytes = 2 * 1024 * 1024;
 let store: DataStore.UseStore;
 let loadingImages: Promise<void> | undefined;
+
+export function getTypingImageKind(slot: 0 | 1 | 2): TypingImageKind {
+    return slot === 0 ? "typing0" : slot === 1 ? "typing1" : "typing2";
+}
 
 interface SavedImage {
     blob: Blob;
@@ -29,7 +36,7 @@ interface SavedImage {
 }
 
 function hasAnyImage(images?: Partial<Record<ImageKind, unknown>> | null) {
-    return Boolean(images && (images.avatar || images.banner || images.clanIcon));
+    return Boolean(images && imageKinds.some(kind => Boolean(images[kind])));
 }
 
 export function blobToDataUrl(blob: Blob): Promise<string> {
@@ -94,7 +101,7 @@ function updateImages(userId: string, changes: ImageChanges, notifyVersion = tru
         if (blob) {
             const entry: SavedImage = { blob, url: URL.createObjectURL(blob) };
             images[kind] = entry;
-            if (kind === "clanIcon") {
+            if (dataUrlPreferredKinds.has(kind) && blob.size <= maxInlineDataUrlBytes) {
                 void blobToDataUrl(blob).then(dataUrl => {
                     if (images[kind] === entry && dataUrl) {
                         entry.dataUrl = dataUrl;
@@ -123,7 +130,7 @@ function updateImages(userId: string, changes: ImageChanges, notifyVersion = tru
 export function getLocalImage(userId: string | undefined, kind: ImageKind) {
     const image = userId && savedImages.get(userId)?.[kind];
     if (image) {
-        if (kind === "clanIcon" && image.dataUrl) {
+        if (dataUrlPreferredKinds.has(kind) && image.dataUrl) {
             return image.dataUrl;
         }
         return image.url ??= URL.createObjectURL(image.blob);
@@ -277,8 +284,8 @@ export async function importImages(file: File) {
         }
 
         const entry = typeof data === "string" ? { [legacyKind]: data } : data;
-        if (!isRecord(entry) || (!Object.hasOwn(entry, "avatar") && !Object.hasOwn(entry, "banner") && !Object.hasOwn(entry, "clanIcon"))) {
-            throw new Error("Each backup entry must contain an avatar, banner, or clan icon.");
+        if (!isRecord(entry) || !imageKinds.some(kind => Object.hasOwn(entry, kind))) {
+            throw new Error("Each backup entry must contain an avatar, banner, clan icon, or typing image.");
         }
 
         const images: ImageChanges = {};

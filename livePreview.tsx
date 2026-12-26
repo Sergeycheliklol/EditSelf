@@ -36,7 +36,7 @@ import {
     toNativeProfileFrameRecord
 } from "./shop";
 import { InteractiveStyledName } from "./titleEditor";
-import { TypingIndicatorPreviewBar } from "./typingEditor";
+import { TypingIndicatorPreviewBar, useTypingBlobUrls } from "./typingEditor";
 
 const cl = classNameFactory("vc-editSelf-");
 
@@ -103,18 +103,21 @@ export function LiveProfilePreview({
     override,
     avatarBlob,
     bannerBlob,
-    clanIconBlob
+    clanIconBlob,
+    typingBlobs
 }: {
     user: User;
     override: UserOverride;
     avatarBlob?: Blob;
     bannerBlob?: Blob;
     clanIconBlob?: Blob;
+    typingBlobs?: [Blob | undefined, Blob | undefined, Blob | undefined];
 }) {
     const ru = isRussianLocale();
     const [avatarBlobUrl, setAvatarBlobUrl] = useState<string>();
     const [bannerBlobUrl, setBannerBlobUrl] = useState<string>();
     const [clanIconBlobUrl, setClanIconBlobUrl] = useState<string>();
+    const typingSlotUrls = useTypingBlobUrls(typingBlobs);
     const [effectUrl, setEffectUrl] = useState<string>();
     const [now, setNow] = useState(() => Date.now());
 
@@ -479,6 +482,8 @@ export function LiveProfilePreview({
                         <TypingIndicatorPreviewBar
                             displayName={displayName}
                             typing={override.typingIndicator}
+                            localSlotUrls={typingSlotUrls}
+                            userId={user.id}
                             compact
                         />
                     </div>

@@ -170,6 +170,8 @@ export interface TypingEmojiSlot {
     id?: string;
     name: string;
     animated?: boolean;
+    imageUrl?: string;
+    localSlot?: 0 | 1 | 2;
 }
 
 export interface TypingIndicatorOverride {
@@ -465,8 +467,26 @@ function normalizeTypingEmojiSlot(raw: unknown): TypingEmojiSlot | null {
         return null;
     }
     const obj = raw as Partial<TypingEmojiSlot>;
+    const localSlot = (obj.localSlot === 0 || obj.localSlot === 1 || obj.localSlot === 2)
+        ? obj.localSlot
+        : undefined;
+    const rawUrl = typeof obj.imageUrl === "string" ? obj.imageUrl.trim() : "";
+    const imageUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
     const id = typeof obj.id === "string" && /^\d{15,22}$/.test(obj.id.trim()) ? obj.id.trim() : undefined;
     const name = typeof obj.name === "string" ? obj.name.trim() : "";
+
+    if (localSlot !== undefined) {
+        return {
+            name: name ? name.slice(0, 48) : `image-${localSlot + 1}`,
+            localSlot
+        };
+    }
+    if (imageUrl) {
+        return {
+            name: name ? name.slice(0, 48) : "image",
+            imageUrl
+        };
+    }
     if (!id && !name) {
         return null;
     }
