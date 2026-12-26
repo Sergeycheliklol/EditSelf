@@ -120,6 +120,7 @@ export interface BadgesOverride {
     selected: string[];
     boostLevel: number;
     nitroLevel?: number;
+    voidLevel?: number;
     earnableLevels?: Partial<Record<ProgressiveEarnableId, number>>;
     hideOriginal?: boolean;
 }
@@ -222,6 +223,7 @@ export function hasCustomBadges(badges?: BadgesOverride | null): boolean {
         (Array.isArray(badges.selected) && badges.selected.length > 0)
         || (typeof badges.boostLevel === "number" && badges.boostLevel >= 1 && badges.boostLevel <= 9)
         || getEffectiveNitroLevel(badges) >= 1
+        || (typeof badges.voidLevel === "number" && badges.voidLevel >= 1 && badges.voidLevel <= 10)
         || hasEarnableLevel
         || badges.hideOriginal
     );
@@ -280,6 +282,9 @@ function normalizeBadges(raw: unknown): BadgesOverride | null {
     const rawBoost = typeof obj.boostLevel === "number" && Number.isFinite(obj.boostLevel)
         ? Math.max(0, Math.min(9, Math.floor(obj.boostLevel)))
         : 0;
+    const voidLevel = typeof obj.voidLevel === "number" && Number.isFinite(obj.voidLevel)
+        ? Math.max(0, Math.min(10, Math.floor(obj.voidLevel)))
+        : 0;
     let nitroLevel = typeof obj.nitroLevel === "number" && Number.isFinite(obj.nitroLevel)
         ? Math.max(0, Math.min(9, Math.floor(obj.nitroLevel)))
         : 0;
@@ -288,13 +293,14 @@ function normalizeBadges(raw: unknown): BadgesOverride | null {
     }
     const hideOriginal = Boolean(obj.hideOriginal);
     const hasEarnable = Object.keys(earnableLevels).length > 0;
-    if (!selected.length && rawBoost === 0 && nitroLevel === 0 && !hasEarnable && !hideOriginal) {
+    if (!selected.length && rawBoost === 0 && nitroLevel === 0 && voidLevel === 0 && !hasEarnable && !hideOriginal) {
         return null;
     }
     return {
         selected,
         boostLevel: rawBoost,
         nitroLevel,
+        ...(voidLevel > 0 ? { voidLevel } : {}),
         ...(hasEarnable ? { earnableLevels } : {}),
         hideOriginal
     };

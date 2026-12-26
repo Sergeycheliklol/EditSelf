@@ -7,14 +7,16 @@
 import { Heading } from "@components/Heading";
 import { Button, Divider, Flex, FormSwitch, Paragraph, Span } from "@components/index";
 import { classNameFactory } from "@utils/css";
-import { React, useMemo, UserStore, useStateFromStores } from "@webpack/common";
+import { FluxDispatcher, React, RestAPI, useEffect, useMemo, UserStore, useStateFromStores } from "@webpack/common";
 
 import {
     BadgeDirectoryStore,
     BadgesOverride,
     getEffectiveNitroLevel,
+    getUserOverride,
     hasCustomBadges,
-    ProgressiveEarnableId
+    ProgressiveEarnableId,
+    refreshDiscordUI
 } from "./data";
 
 const cl = classNameFactory("vc-editSelf-");
@@ -48,6 +50,18 @@ export interface NitroTenureBadgeDef extends DiscordBadgeDef {
     matchTokens: string[];
 }
 
+export interface VoidTierDef {
+    level: number;
+    orbs: number;
+    orbsLabel: string;
+    nameEn: string;
+    nameRu: string;
+    rarity: number;
+    glowColor: string;
+    iconSrc: string;
+    matchTokens: string[];
+}
+
 export interface ProgressiveTierDef {
     level: number;
     shortLabel: string;
@@ -72,6 +86,7 @@ export interface ProgressiveBadgeDef {
 
 const badgeCdn = (hash: string) => `https://cdn.discordapp.com/badge-icons/${hash}.png`;
 const contentSvg = (hash: string) => `https://cdn.discordapp.com/assets/content/${hash}.svg`;
+const svgDataUri = (svg: string) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 
 // CSP-proof official Discord SVG/PNG fallbacks for icons not served on cdn.discordapp.com/badge-icons
 const SILVER_3M_DATA_URI = "data:image/png;base64,"
@@ -125,6 +140,187 @@ export function getRawDirectoryBadgeById(badgeId: unknown, userId?: string): any
         return undefined;
     }
 }
+
+const voidFetchInFlight = new Map<string, Promise<void>>();
+const voidFetchAttempted = new Set<string>();
+
+export async function ensureVoidBadgeCatalogLoaded(userId?: string): Promise<void> {
+    const currentId = UserStore?.getCurrentUser?.()?.id;
+    const targetId = userId ?? currentId;
+    if (!targetId) return;
+
+    const existing = getRawDirectoryBadgeById(23, targetId);
+    if (existing && Array.isArray(existing.tiers) && existing.tiers.length > 0) {
+        return;
+    }
+
+    if (voidFetchAttempted.has(targetId)) {
+        return voidFetchInFlight.get(targetId);
+    }
+    voidFetchAttempted.add(targetId);
+
+    const task = (async () => {
+        const pathId = targetId === currentId ? "@me" : targetId;
+        const requestedAt = Date.now();
+        let loaded = false;
+        try {
+            const res = await RestAPI.get({
+                url: `/users/${pathId}/badges/23`,
+                query: { with_progress: false }
+            });
+            if (res?.body && typeof res.body === "object") {
+                FluxDispatcher.dispatch({
+                    type: "BADGE_SUMMARY_FETCH_SUCCESS",
+                    userId: targetId,
+                    badge: res.body,
+                    requestedAt
+                });
+                loaded = true;
+            }
+        } catch {
+            // Fall through to full badge endpoint
+        }
+        if (!loaded) {
+            try {
+                const res = await RestAPI.get({
+                    url: `/users/${pathId}/badges/23`
+                });
+                if (res?.body && typeof res.body === "object") {
+                    FluxDispatcher.dispatch({
+                        type: "BADGE_FETCH_SUCCESS",
+                        userId: targetId,
+                        badge: res.body,
+                        requestedAt: Date.now()
+                    });
+                    loaded = true;
+                }
+            } catch {
+                // Keep cosmic SVG fallback icons if Discord API doesn't expose badge 23 for this account
+            }
+        }
+        if (loaded && (getUserOverride(targetId).badges?.voidLevel ?? 0) >= 1) {
+            refreshDiscordUI();
+        }
+    })().finally(() => {
+        voidFetchInFlight.delete(targetId);
+    });
+
+    voidFetchInFlight.set(targetId, task);
+    return task;
+}
+
+export const VOID_EVOLUTION_TIERS: VoidTierDef[] = [
+    {
+        level: 1,
+        orbs: 1,
+        orbsLabel: "1",
+        nameEn: "Eclipse",
+        nameRu: "Затмение",
+        rarity: 1,
+        glowColor: "#8b7cf6",
+        matchTokens: ["eclipse", "затмен"],
+        iconSrc: svgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><radialGradient id="g" cx="50%" cy="50%" r="50%"><stop offset="52%" stop-color="#0b0c15"/><stop offset="72%" stop-color="#8b7cf6"/><stop offset="100%" stop-color="#8b7cf6" stop-opacity="0"/></radialGradient></defs><circle cx="12" cy="12" r="10.5" fill="url(#g)"/><circle cx="12" cy="12" r="6" fill="#0d0e1a" stroke="#c4b5fd" stroke-width="1.2"/></svg>`)
+    },
+    {
+        level: 2,
+        orbs: 500,
+        orbsLabel: "500",
+        nameEn: "Meteorite",
+        nameRu: "Метеорит",
+        rarity: 1,
+        glowColor: "#a78bfa",
+        matchTokens: ["meteor", "метеор"],
+        iconSrc: svgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19.5 4.5 11 13" stroke="#c4b5fd" stroke-width="3" stroke-linecap="round" opacity=".45"/><path d="M18 6 10.5 13.5" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round"/><path d="M7.5 10.8 11.5 9.8 14.2 13 12.6 17.4 8.2 18.2 5.4 14.8Z" fill="#4c1d95" stroke="#ddd6fe" stroke-width="1.2"/><circle cx="9.2" cy="13.5" r="1.2" fill="#a78bfa"/></svg>`)
+    },
+    {
+        level: 3,
+        orbs: 1000,
+        orbsLabel: "1 000",
+        nameEn: "Comet",
+        nameRu: "Комета",
+        rarity: 1,
+        glowColor: "#60a5fa",
+        matchTokens: ["comet", "комет"],
+        iconSrc: svgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20.5 3.5 9 15" stroke="#60a5fa" stroke-width="4.5" stroke-linecap="round" opacity=".35"/><path d="M19.5 4.5 9.5 14.5" stroke="#93c5fd" stroke-width="2" stroke-linecap="round"/><circle cx="8.5" cy="15.5" r="4.3" fill="#1d4ed8" stroke="#e0f2fe" stroke-width="1.3"/><circle cx="7.4" cy="14.4" r="1.3" fill="#ffffff" opacity=".8"/></svg>`)
+    },
+    {
+        level: 4,
+        orbs: 5000,
+        orbsLabel: "5 000",
+        nameEn: "Cosmic Glow",
+        nameRu: "Космическое сияние",
+        rarity: 2,
+        glowColor: "#34d399",
+        matchTokens: ["cosmic", "glow", "aurora", "radiance", "сиян"],
+        iconSrc: svgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="a" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#6366f1"/><stop offset="50%" stop-color="#34d399"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient></defs><path d="M3 16c2.5-6 6-8 9-4s6.5 2 9-5" fill="none" stroke="url(#a)" stroke-width="4" stroke-linecap="round"/><path d="M4 18.5c3-4 6.5-5 9-2.5s5.5 1 7.5-3.5" fill="none" stroke="#a7f3d0" stroke-width="1.5" stroke-linecap="round" opacity=".85"/><circle cx="7" cy="7" r="1.2" fill="#fff"/><circle cx="17.5" cy="16.5" r="1" fill="#a7f3d0"/></svg>`)
+    },
+    {
+        level: 5,
+        orbs: 10000,
+        orbsLabel: "10 000",
+        nameEn: "Protostar",
+        nameRu: "Протозвезда",
+        rarity: 2,
+        glowColor: "#f472b6",
+        matchTokens: ["proto", "протозвезд"],
+        iconSrc: svgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(-25 12 12)" fill="none" stroke="#f472b6" stroke-width="1.8" opacity=".8"/><circle cx="12" cy="12" r="5" fill="#ec4899" opacity=".35"/><circle cx="12" cy="12" r="3.2" fill="#fdf2f8" stroke="#f472b6" stroke-width="1.2"/></svg>`)
+    },
+    {
+        level: 6,
+        orbs: 30000,
+        orbsLabel: "30 000",
+        nameEn: "Supergiant",
+        nameRu: "Сверхгигант",
+        rarity: 2,
+        glowColor: "#fb923c",
+        matchTokens: ["supergiant", "giant", "сверхгигант"],
+        iconSrc: svgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><radialGradient id="s" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#fef08a"/><stop offset="55%" stop-color="#f97316"/><stop offset="100%" stop-color="#dc2626" stop-opacity="0"/></radialGradient></defs><circle cx="12" cy="12" r="10.5" fill="url(#s)"/><circle cx="12" cy="12" r="6.2" fill="#fb923c" stroke="#fef3c7" stroke-width="1.1"/><circle cx="12" cy="12" r="3" fill="#fffbeb"/></svg>`)
+    },
+    {
+        level: 7,
+        orbs: 100000,
+        orbsLabel: "100 000",
+        nameEn: "Nebula",
+        nameRu: "Туманность",
+        rarity: 3,
+        glowColor: "#c084fc",
+        matchTokens: ["nebula", "туманн"],
+        iconSrc: svgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="9.5" cy="11" r="6" fill="#9333ea" opacity=".55"/><circle cx="15" cy="13" r="5.5" fill="#ec4899" opacity=".5"/><circle cx="12.5" cy="9" r="4.5" fill="#38bdf8" opacity=".5"/><circle cx="12" cy="12" r="2.2" fill="#ffffff"/><circle cx="6.5" cy="15.5" r="1" fill="#e9d5ff"/><circle cx="17.5" cy="7.5" r="1" fill="#bae6fd"/></svg>`)
+    },
+    {
+        level: 8,
+        orbs: 200000,
+        orbsLabel: "200 000",
+        nameEn: "Magnetar",
+        nameRu: "Магнитар",
+        rarity: 3,
+        glowColor: "#22d3ee",
+        matchTokens: ["magnetar", "pulsar", "магнитар"],
+        iconSrc: svgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="4.5" fill="none" stroke="#22d3ee" stroke-width="1.4" opacity=".8"/><ellipse cx="12" cy="12" rx="4.5" ry="9.5" fill="none" stroke="#818cf8" stroke-width="1.4" opacity=".8"/><line x1="4" y1="4" x2="20" y2="20" stroke="#e0f2fe" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="12" r="3.4" fill="#06b6d4" stroke="#ecfeff" stroke-width="1.2"/></svg>`)
+    },
+    {
+        level: 9,
+        orbs: 300000,
+        orbsLabel: "300 000",
+        nameEn: "Supernova",
+        nameRu: "Сверхновая",
+        rarity: 5,
+        glowColor: "#f43f5e",
+        matchTokens: ["supernova", "сверхнов"],
+        iconSrc: svgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 1.5 14.3 9.2 22.5 12 14.3 14.8 12 22.5 9.7 14.8 1.5 12 9.7 9.2Z" fill="#f43f5e" stroke="#fecdd3" stroke-width="1"/><path d="M5 5 12 10 19 5 14 12 19 19 12 14 5 19 10 12Z" fill="#fbbf24" opacity=".75"/><circle cx="12" cy="12" r="2.8" fill="#ffffff"/></svg>`)
+    },
+    {
+        level: 10,
+        orbs: 500000,
+        orbsLabel: "500 000",
+        nameEn: "Quasar",
+        nameRu: "Квазар",
+        rarity: 5,
+        glowColor: "#a855f7",
+        matchTokens: ["quasar", "квазар"],
+        iconSrc: svgDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="q" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="50%" stop-color="#a855f7"/><stop offset="100%" stop-color="#f472b6"/></linearGradient></defs><line x1="3.5" y1="3.5" x2="20.5" y2="20.5" stroke="#e0f2fe" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(-45 12 12)" fill="none" stroke="url(#q)" stroke-width="2.4"/><circle cx="12" cy="12" r="4.2" fill="#09090b" stroke="#f0abfc" stroke-width="1.5"/><circle cx="12" cy="12" r="1.8" fill="#ffffff"/></svg>`)
+    }
+];
 
 export const NITRO_TENURE_BADGES: NitroTenureBadgeDef[] = [
     {
@@ -710,6 +906,10 @@ const NITRO_BADGE_MAP = new Map<number, NitroTenureBadgeDef>(
     NITRO_TENURE_BADGES.map(b => [b.level, b])
 );
 
+const VOID_TIER_MAP = new Map<number, VoidTierDef>(
+    VOID_EVOLUTION_TIERS.map(b => [b.level, b])
+);
+
 function isRussianLocale(): boolean {
     return typeof navigator !== "undefined" && /^ru/i.test(navigator.language || "");
 }
@@ -857,6 +1057,36 @@ function findMatchingBoostTierIndex(tiers: any[], boostLevel: number): number {
     return Math.min(tiers.length - 1, Math.max(0, boostLevel - 1));
 }
 
+function findMatchingVoidTierIndex(tiers: any[], voidLevel: number): number {
+    if (!Array.isArray(tiers) || tiers.length === 0) return -1;
+    const def = VOID_TIER_MAP.get(voidLevel);
+    if (def) {
+        const byThreshold = tiers.findIndex(t => getTierThreshold(t) === def.orbs);
+        if (byThreshold >= 0) return byThreshold;
+        const byToken = tiers.findIndex(t => {
+            const key = String(t?.key ?? "").toLowerCase();
+            const name = String(t?.name ?? "").toLowerCase();
+            return def.matchTokens.some(tok => key.includes(tok) || name.includes(tok));
+        });
+        if (byToken >= 0) return byToken;
+    }
+    return Math.min(tiers.length - 1, Math.max(0, voidLevel - 1));
+}
+
+function buildFallbackVoidTiers(): any[] {
+    const ru = isRussianLocale();
+    return VOID_EVOLUTION_TIERS.map(t => ({
+        key: `orb_void_tier_${t.level}`,
+        name: ru ? t.nameRu : t.nameEn,
+        milestone_text: ru ? `${t.orbsLabel} Orbs в Бездне` : `${t.orbsLabel} Orbs burned`,
+        requirements: [{ threshold: t.orbs, unit: "burnt_orbs" }],
+        simple_icon_url: t.iconSrc,
+        simple_icon_raster_url: t.iconSrc,
+        complex_icon_static_url: t.iconSrc,
+        rarity: t.rarity
+    }));
+}
+
 function buildFallbackNitroTiers(): any[] {
     const ru = isRussianLocale();
     return NITRO_TENURE_BADGES.map(t => ({
@@ -900,6 +1130,7 @@ export interface DiscordProfileBadgeEntry {
     obtainedAt?: string;
     nitroLevel?: number;
     boostLevel?: number;
+    voidLevel?: number;
     progressiveId?: ProgressiveEarnableId;
     progressiveLevel?: number;
 }
@@ -946,6 +1177,35 @@ export function buildCustomBadgeEntries(
                 obtainedAt: getNitroSinceIso(override),
                 nitroLevel,
                 ...(nitro.link ? { link: nitro.link } : {})
+            });
+        }
+    }
+
+    // 1.5. The Void Evolution ("Бездна", ORB_VOID badge_id: 23)
+    const voidLevel = override?.voidLevel ?? 0;
+    if (voidLevel >= 1 && voidLevel <= 10) {
+        const voidDef = VOID_TIER_MAP.get(voidLevel);
+        if (voidDef && !seen.has("orb_void")) {
+            const liveDir = rawByDirId.get("23") ?? (userId ? getRawDirectoryBadgeById(23, userId) : undefined);
+            const tierIdx = liveDir?.tiers
+                ? findMatchingVoidTierIndex(liveDir.tiers, voidLevel)
+                : -1;
+            const liveIcon = tierIdx >= 0 ? extractLiveDirectoryIcon(liveDir, tierIdx) : undefined;
+            const stageName = ru ? voidDef.nameRu : voidDef.nameEn;
+
+            seen.add("orb_void");
+            entries.push({
+                id: "orb_void",
+                name: ru ? "Бездна" : "The Void",
+                description: ru
+                    ? `Бездна — ${stageName} (${voidDef.orbsLabel} Orbs)`
+                    : `The Void — ${stageName} (${voidDef.orbsLabel} Orbs)`,
+                icon: "orb_void",
+                iconSrc: liveIcon ?? voidDef.iconSrc,
+                directoryBadgeId: 23,
+                rarity: voidDef.rarity,
+                obtainedAt: new Date().toISOString(),
+                voidLevel
             });
         }
     }
@@ -1042,6 +1302,7 @@ export function mergeProfileBadges(
     const customIds = new Set(custom.map(b => b.id));
     const hasCustomBoost = (override?.boostLevel ?? 0) >= 1;
     const hasCustomNitro = getEffectiveNitroLevel(override) >= 1;
+    const hasCustomVoid = (override?.voidLevel ?? 0) >= 1;
 
     const filteredBase = base.filter(item => {
         if (!item || typeof item !== "object") return false;
@@ -1050,6 +1311,7 @@ export function mergeProfileBadges(
         if (customIds.has(id)) return false;
         if (hasCustomBoost && id.startsWith("guild_booster_lvl")) return false;
         if (hasCustomNitro && (id === "premium" || id.startsWith("premium_tenure_"))) return false;
+        if (hasCustomVoid && (id === "orb_void" || id.startsWith("orb_void_"))) return false;
         if (override?.earnableLevels) {
             for (const [progId, lvl] of Object.entries(override.earnableLevels)) {
                 if (typeof lvl === "number" && lvl >= 1 && (id === progId || id.startsWith(`${progId}_`))) {
@@ -1168,6 +1430,77 @@ function toDirectoryBadgeEntry(
             next_tier: nextTier?.key ?? null,
             userId,
             originalBadgeId: entry.id
+        };
+    }
+
+    // 2.5. The Void Evolution ("Бездна", badge_id === 23): native burnt_orbs progress & stats!
+    if (entry.directoryBadgeId === 23 && entry.voidLevel && entry.voidLevel >= 1) {
+        const ru = isRussianLocale();
+        const voidDef = VOID_TIER_MAP.get(entry.voidLevel);
+        const tiers = hasExistingTiers ? cleanExisting!.tiers : buildFallbackVoidTiers();
+        const selectedIdx = findMatchingVoidTierIndex(tiers, entry.voidLevel);
+        const selectedTier = selectedIdx >= 0 ? tiers[selectedIdx] : tiers[0];
+        const nextTier = selectedIdx >= 0 && selectedIdx + 1 < tiers.length ? tiers[selectedIdx + 1] : null;
+        const obtainedIso = entry.obtainedAt ?? new Date().toISOString();
+
+        const tierObtainedAt: Record<string, string> = {};
+        if (selectedIdx >= 0) {
+            for (let i = 0; i <= selectedIdx; i++) {
+                if (tiers[i]?.key) {
+                    tierObtainedAt[tiers[i].key] = obtainedIso;
+                }
+            }
+        }
+
+        const selectedOrbs = getTierThreshold(selectedTier) ?? voidDef?.orbs ?? 1;
+        const nextThreshold = getTierThreshold(nextTier) ?? selectedOrbs;
+        const baseStats = Array.isArray(cleanExisting?.stats)
+            ? cleanExisting!.stats.filter((s: any) => s?.unit !== "burnt_orbs")
+            : [];
+        const nextStats = [...baseStats, { unit: "burnt_orbs", value: selectedOrbs }];
+        const nextProgress = Array.isArray(cleanExisting?.progress) && cleanExisting!.progress.length > 0
+            ? cleanExisting!.progress.map((p: any) => ({
+                ...p,
+                current: selectedOrbs,
+                threshold: nextThreshold,
+                progress_helper_text: undefined
+            }))
+            : [{
+                current: selectedOrbs,
+                threshold: nextThreshold,
+                unit: "burnt_orbs"
+            }];
+
+        const iconUrl = selectedTier?.simple_icon_url ?? entry.iconSrc;
+        const rasterUrl = selectedTier?.simple_icon_raster_url ?? iconUrl;
+        const complexStatic = selectedTier?.complex_icon_static_url ?? iconUrl;
+        const complexAnim = selectedTier?.complex_icon_animated_url;
+
+        return {
+            ...(cleanExisting ?? {}),
+            badge_id: 23,
+            name: cleanExisting?.name ?? (ru ? "Бездна" : "The Void"),
+            description: cleanExisting?.description ?? (ru
+                ? "Бросайте Orbs в Бездну, чтобы развивать этот значок."
+                : "Throw Orbs into The Void to evolve this badge."),
+            info_label: undefined,
+            rarity: selectedTier?.rarity ?? voidDef?.rarity ?? cleanExisting?.rarity ?? 1,
+            simple_icon_url: iconUrl,
+            simple_icon_raster_url: rasterUrl,
+            complex_icon_static_url: complexStatic,
+            complex_icon_animated_url: complexAnim,
+            obtained_at: obtainedIso,
+            tier_obtained_at: tierObtainedAt,
+            owned: true,
+            hidden: false,
+            is_earnable: cleanExisting?.is_earnable ?? true,
+            tiers,
+            current_tier: selectedTier?.key,
+            next_tier: nextTier?.key ?? null,
+            stats: nextStats,
+            progress: nextProgress,
+            userId,
+            originalBadgeId: "orb_void"
         };
     }
 
@@ -1364,15 +1697,28 @@ export function BadgesEditor({
         selected: (value?.selected ?? []).filter(id => id !== "premium" && !id.startsWith("dir:")),
         boostLevel: value?.boostLevel ?? 0,
         nitroLevel,
+        voidLevel: value?.voidLevel ?? 0,
         earnableLevels: value?.earnableLevels ? { ...value.earnableLevels } : {},
         hideOriginal: Boolean(value?.hideOriginal)
     };
     const selectedSet = useMemo(() => new Set(current.selected), [current.selected]);
 
+    // Trigger Discord's official /users/@me/badges/23 summary fetch once so all 10 live Void icons load automatically.
+    useEffect(() => {
+        if (currentUserId) {
+            void ensureVoidBadgeCatalogLoaded(currentUserId);
+        }
+    }, [currentUserId]);
+
     // Read clean Discord catalog (automatically filtering out third-party OrbsBadgeUpgrader entries!)
     const rawCatalog = useStateFromStores(
         [BadgeDirectoryStore],
         () => getRawDirectoryBadges(currentUserId),
+        [currentUserId]
+    );
+    const liveVoidDir = useStateFromStores(
+        [BadgeDirectoryStore],
+        () => getRawDirectoryBadgeById(23, currentUserId),
         [currentUserId]
     );
     const rawByDirId = useMemo(() => {
@@ -1386,10 +1732,11 @@ export function BadgesEditor({
     }, [rawCatalog]);
 
     const liveNitroDir = rawByDirId.get("1");
+    const effectiveVoidDir = liveVoidDir ?? rawByDirId.get("23");
 
     const previewBadges = useMemo(
         () => buildCustomBadgeEntries(current, currentUserId),
-        [current.selected, current.boostLevel, current.nitroLevel, current.earnableLevels, current.hideOriginal, currentUserId]
+        [current.selected, current.boostLevel, current.nitroLevel, current.voidLevel, current.earnableLevels, current.hideOriginal, currentUserId, rawCatalog, effectiveVoidDir]
     );
 
     function update(next: BadgesOverride) {
@@ -1427,6 +1774,14 @@ export function BadgesEditor({
         });
     }
 
+    function selectVoidLevel(level: number) {
+        if (busy) return;
+        update({
+            ...current,
+            voidLevel: (current.voidLevel ?? 0) === level ? 0 : level
+        });
+    }
+
     function selectEarnableLevel(id: ProgressiveEarnableId, level: number) {
         if (busy) return;
         const nextLevels = { ...(current.earnableLevels ?? {}) };
@@ -1445,6 +1800,8 @@ export function BadgesEditor({
 
     const totalSelected = previewBadges.length;
     const activeNitro = nitroLevel > 0 ? NITRO_BADGE_MAP.get(nitroLevel) : undefined;
+    const activeVoidLevel = current.voidLevel ?? 0;
+    const activeVoid = activeVoidLevel > 0 ? VOID_TIER_MAP.get(activeVoidLevel) : undefined;
     const ru = isRussianLocale();
 
     return (
@@ -1572,6 +1929,64 @@ export function BadgesEditor({
                         );
                     })}
                 </div>
+            </section>
+
+            <Divider />
+
+            <section className={cl("section")}>
+                <Flex style={{ justifyContent: "space-between", alignItems: "center" }}>
+                    <Heading>{ru ? "«Бездна» Evolution" : "The Void Evolution"}</Heading>
+                    <Paragraph size="xs" className={cl("description")}>
+                        {activeVoid
+                            ? `${ru ? activeVoid.nameRu : activeVoid.nameEn} — ${activeVoid.orbsLabel}`
+                            : (ru ? "Выключено" : "Off")}
+                    </Paragraph>
+                </Flex>
+                <div className={cl("voidGrid")}>
+                    <button
+                        type="button"
+                        disabled={busy}
+                        className={cl("voidCard", activeVoidLevel === 0 && "voidCardSelected")}
+                        onClick={() => update({ ...current, voidLevel: 0 })}
+                    >
+                        <Span size="xs" weight="semibold">Off</Span>
+                        <span className={cl("voidCardSub")}>{ru ? "Выкл." : "Disabled"}</span>
+                    </button>
+                    {VOID_EVOLUTION_TIERS.map(tier => {
+                        const active = activeVoidLevel === tier.level;
+                        const liveTierIdx = effectiveVoidDir?.tiers
+                            ? findMatchingVoidTierIndex(effectiveVoidDir.tiers, tier.level)
+                            : -1;
+                        const iconSrc = (liveTierIdx >= 0 ? extractLiveDirectoryIcon(effectiveVoidDir, liveTierIdx) : undefined)
+                            ?? tier.iconSrc;
+                        const nameText = ru ? tier.nameRu : tier.nameEn;
+                        return (
+                            <button
+                                key={tier.level}
+                                type="button"
+                                disabled={busy}
+                                title={`${nameText} — ${tier.orbsLabel} Orbs`}
+                                className={cl("voidCard", active && "voidCardSelected")}
+                                style={active ? {
+                                    borderColor: tier.glowColor,
+                                    boxShadow: `inset 0 0 0 1px ${tier.glowColor}`
+                                } : undefined}
+                                onClick={() => selectVoidLevel(tier.level)}
+                            >
+                                <img src={iconSrc} alt={nameText} className={cl("voidCardIcon")} />
+                                <span className={cl("voidCardName")}>{nameText}</span>
+                                <span className={cl("voidCardSub")}>{tier.orbsLabel}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+                {activeVoidLevel > 0 && (
+                    <Paragraph size="xs" className={cl("description")}>
+                        {ru
+                            ? "Отображает значок «Бездна» в профиле и открывает родную карточку прогресса с выбранным уровнем и числом Orbs."
+                            : "Displays The Void badge on your profile and opens Discord's native progress card with the chosen tier and burnt Orbs."}
+                    </Paragraph>
+                )}
             </section>
 
             <Divider />

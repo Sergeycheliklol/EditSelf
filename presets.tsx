@@ -186,7 +186,8 @@ function summarizePreset(override: Partial<UserOverride>): string[] {
         const count = (override.badges?.selected?.length ?? 0)
             + earnableCount
             + ((override.badges?.boostLevel ?? 0) > 0 ? 1 : 0)
-            + (getEffectiveNitroLevel(override.badges) > 0 ? 1 : 0);
+            + (getEffectiveNitroLevel(override.badges) > 0 ? 1 : 0)
+            + ((override.badges?.voidLevel ?? 0) > 0 ? 1 : 0);
         tags.push(count > 0 ? `Badges (${count})` : "Badges (Hidden)");
     }
     if (hasCustomActivity(override.activity)) {

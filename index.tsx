@@ -44,6 +44,7 @@ import {
 } from "./activityEditor";
 import {
     computePublicFlags,
+    ensureVoidBadgeCatalogLoaded,
     getBoostSinceIso,
     getNitroSinceIso,
     mergeDirectoryBadges,
@@ -1453,6 +1454,10 @@ export default definePlugin({
         await loadTask;
         patchExistingUsersDisplayNameStyles();
         preloadSavedProfileFrames();
+        const currentId = UserStore?.getCurrentUser?.()?.id;
+        if (currentId && (getUserOverride(currentId).badges?.voidLevel ?? 0) >= 1) {
+            void ensureVoidBadgeCatalogLoaded(currentId);
+        }
         refreshDiscordUI();
     },
 
@@ -1468,6 +1473,10 @@ export default definePlugin({
                 patchVoiceStores();
                 patchExistingUsersDisplayNameStyles();
                 preloadSavedProfileFrames();
+                const currentId = UserStore?.getCurrentUser?.()?.id;
+                if (currentId && (getUserOverride(currentId).badges?.voidLevel ?? 0) >= 1) {
+                    void ensureVoidBadgeCatalogLoaded(currentId);
+                }
                 refreshDiscordUI();
             });
         },
