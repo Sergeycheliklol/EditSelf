@@ -961,3 +961,109 @@
     flex-shrink: 0;
     flex-wrap: wrap;
 }
+
+
+/* ===== Progressive Earnable Badges ===== */
+
+.vc-editSelf-progList {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.vc-editSelf-progCard {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm, 8px);
+    border: 1px solid var(--border-subtle);
+    background: var(--background-secondary, var(--background-surface-high));
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.vc-editSelf-progCardActive {
+    border-color: var(--brand-500, #5865f2);
+    background: rgba(88, 101, 242, 0.08);
+}
+
+.vc-editSelf-progCardHeader {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.vc-editSelf-progCardIcon {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.vc-editSelf-progCardIconMuted {
+    opacity: 0.45;
+    filter: grayscale(0.5);
+}
+
+.vc-editSelf-progCardMeta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+}
+
+.vc-editSelf-progStagePill {
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: var(--background-tertiary, var(--background-base-lowest));
+    color: var(--text-subtle);
+    flex-shrink: 0;
+}
+
+.vc-editSelf-progStagePillActive {
+    background: var(--brand-500, #5865f2);
+    border-color: var(--brand-500, #5865f2);
+    color: #fff;
+}
+
+.vc-editSelf-progTierStrip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.vc-editSelf-progTierBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background: var(--background-tertiary, var(--background-base-lowest));
+    color: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.1s ease;
+}
+
+.vc-editSelf-progTierBtn:hover:not(:disabled) {
+    border-color: var(--brand-500, #5865f2);
+    transform: translateY(-1px);
+}
+
+.vc-editSelf-progTierBtnSelected {
+    border-color: var(--status-positive, #23a55a);
+    background: rgba(35, 165, 90, 0.18);
+    box-shadow: inset 0 0 0 1px var(--status-positive, #23a55a);
+    font-weight: 700;
+}
+
+.vc-editSelf-progTierIcon {
+    width: 16px;
+    height: 16px;
+    object-fit: contain;
+    display: block;
+}

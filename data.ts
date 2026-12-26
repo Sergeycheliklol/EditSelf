@@ -105,20 +105,23 @@ export interface ProfileThemeOverride {
     accentColor: number;
 }
 
-export interface CustomDirectoryBadgeMeta {
-    id: string;
-    directoryBadgeId: number | string;
-    name: string;
-    description: string;
-    iconSrc: string;
-}
+export const PROGRESSIVE_EARNABLE_IDS = [
+    "account_age",
+    "streaming",
+    "game_variety",
+    "game_time",
+    "gifting",
+    "quest_completed"
+] as const;
+
+export type ProgressiveEarnableId = typeof PROGRESSIVE_EARNABLE_IDS[number];
 
 export interface BadgesOverride {
     selected: string[];
     boostLevel: number;
     nitroLevel?: number;
+    earnableLevels?: Partial<Record<ProgressiveEarnableId, number>>;
     hideOriginal?: boolean;
-    extraMeta?: Record<string, CustomDirectoryBadgeMeta>;
 }
 
 export type CustomActivityType = 0 | 1 | 2 | 3 | 5;
@@ -211,10 +214,15 @@ export function hasCustomNitro(badges?: BadgesOverride | null): boolean {
 
 export function hasCustomBadges(badges?: BadgesOverride | null): boolean {
     if (!badges) return false;
+    const hasEarnableLevel = Boolean(
+        badges.earnableLevels
+        && Object.values(badges.earnableLevels).some(lvl => typeof lvl === "number" && lvl >= 1)
+    );
     return Boolean(
         (Array.isArray(badges.selected) && badges.selected.length > 0)
         || (typeof badges.boostLevel === "number" && badges.boostLevel >= 1 && badges.boostLevel <= 9)
         || getEffectiveNitroLevel(badges) >= 1
+        || hasEarnableLevel
         || badges.hideOriginal
     );
 }
@@ -233,6 +241,8 @@ export function hasCustomActivity(activity?: CustomActivityOverride | null): boo
     return Boolean(activity?.enabled);
 }
 
+const progressiveIdSet = new Set<string>(PROGRESSIVE_EARNABLE_IDS);
+
 function normalizeBadges(raw: unknown): BadgesOverride | null {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
         return null;
@@ -242,7 +252,31 @@ function normalizeBadges(raw: unknown): BadgesOverride | null {
         ? Array.from(new Set(obj.selected.filter((id): id is string => typeof id === "string" && id.trim().length > 0)))
         : [];
     const hadLegacyPremium = rawSelected.includes("premium");
-    const selected = rawSelected.filter(id => id !== "premium");
+
+    const earnableLevels: Partial<Record<ProgressiveEarnableId, number>> = {};
+    if (obj.earnableLevels && typeof obj.earnableLevels === "object" && !Array.isArray(obj.earnableLevels)) {
+        for (const key of PROGRESSIVE_EARNABLE_IDS) {
+            const val = (obj.earnableLevels as Record<string, unknown>)[key];
+            if (typeof val === "number" && Number.isFinite(val) && val >= 1) {
+                earnableLevels[key] = Math.min(10, Math.floor(val));
+            }
+        }
+    }
+
+    // Migrate any legacy boolean toggle of progressive badges in `selected` to tier 1 and strip third-party dir:* entries.
+    const selected: string[] = [];
+    for (const id of rawSelected) {
+        if (id === "premium" || id.startsWith("dir:") || id.startsWith("orbs_upgrader_")) continue;
+        if (progressiveIdSet.has(id)) {
+            const progId = id as ProgressiveEarnableId;
+            if (!earnableLevels[progId]) {
+                earnableLevels[progId] = 1;
+            }
+            continue;
+        }
+        selected.push(id);
+    }
+
     const rawBoost = typeof obj.boostLevel === "number" && Number.isFinite(obj.boostLevel)
         ? Math.max(0, Math.min(9, Math.floor(obj.boostLevel)))
         : 0;
@@ -253,39 +287,16 @@ function normalizeBadges(raw: unknown): BadgesOverride | null {
         nitroLevel = 1;
     }
     const hideOriginal = Boolean(obj.hideOriginal);
-    let extraMeta: Record<string, CustomDirectoryBadgeMeta> | undefined;
-    if (obj.extraMeta && typeof obj.extraMeta === "object" && !Array.isArray(obj.extraMeta)) {
-        const cleanedMeta: Record<string, CustomDirectoryBadgeMeta> = {};
-        for (const [k, v] of Object.entries(obj.extraMeta)) {
-            if (
-                v && typeof v === "object"
-                && typeof v.id === "string"
-                && typeof v.name === "string"
-                && typeof v.iconSrc === "string"
-                && selected.includes(k)
-            ) {
-                cleanedMeta[k] = {
-                    id: v.id,
-                    directoryBadgeId: v.directoryBadgeId,
-                    name: v.name,
-                    description: typeof v.description === "string" ? v.description : v.name,
-                    iconSrc: v.iconSrc
-                };
-            }
-        }
-        if (Object.keys(cleanedMeta).length > 0) {
-            extraMeta = cleanedMeta;
-        }
-    }
-    if (!selected.length && rawBoost === 0 && nitroLevel === 0 && !hideOriginal) {
+    const hasEarnable = Object.keys(earnableLevels).length > 0;
+    if (!selected.length && rawBoost === 0 && nitroLevel === 0 && !hasEarnable && !hideOriginal) {
         return null;
     }
     return {
         selected,
         boostLevel: rawBoost,
         nitroLevel,
-        hideOriginal,
-        ...(extraMeta ? { extraMeta } : {})
+        ...(hasEarnable ? { earnableLevels } : {}),
+        hideOriginal
     };
 }
 

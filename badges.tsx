@@ -12,9 +12,9 @@ import { React, useMemo, UserStore, useStateFromStores } from "@webpack/common";
 import {
     BadgeDirectoryStore,
     BadgesOverride,
-    CustomDirectoryBadgeMeta,
     getEffectiveNitroLevel,
-    hasCustomBadges
+    hasCustomBadges,
+    ProgressiveEarnableId
 } from "./data";
 
 const cl = classNameFactory("vc-editSelf-");
@@ -29,7 +29,6 @@ export interface DiscordBadgeDef {
     rarity?: number;
     link?: string;
     publicFlagBit?: number;
-    earnable?: boolean;
 }
 
 export interface BoostBadgeDef extends DiscordBadgeDef {
@@ -47,7 +46,30 @@ export interface NitroTenureBadgeDef extends DiscordBadgeDef {
     glowColor?: string;
 }
 
+export interface ProgressiveTierDef {
+    level: number;
+    shortLabel: string;
+    tierName: string;
+    tierNameRu: string;
+    value: number;
+    iconSrc: string;
+    rarity?: number;
+    tooltipEn: string;
+    tooltipRu: string;
+}
+
+export interface ProgressiveBadgeDef {
+    id: ProgressiveEarnableId;
+    directoryBadgeId: number;
+    labelEn: string;
+    labelRu: string;
+    unitEn: string;
+    unitRu: string;
+    tiers: ProgressiveTierDef[];
+}
+
 const badgeCdn = (hash: string) => `https://cdn.discordapp.com/badge-icons/${hash}.png`;
+const contentSvg = (hash: string) => `https://cdn.discordapp.com/assets/content/${hash}.svg`;
 
 // CSP-proof official Discord SVG/PNG fallbacks for icons not served on cdn.discordapp.com/badge-icons
 const SILVER_3M_DATA_URI = "data:image/png;base64,"
@@ -55,10 +77,6 @@ const SILVER_3M_DATA_URI = "data:image/png;base64,"
 
 const MOD_ALUMNI_DATA_URI = "data:image/svg+xml;base64,"
     + "PHN2ZyBoZWlnaHQ9IjI0IiB2aWV3Qm94PSIwIDAgMjQgMjQiIHdpZHRoPSIyNCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJtMTcuMjcxOSAzaC05LjU0MzgzYy0uMTQ5MTIgMS45Mzg2LTEuNzg5NDcgMy40Mjk4Mi0zLjcyODA3IDMuNDI5ODJ2Ljg5NDc0YzAgNC4zOTkxNCAyLjA4NzcyIDguNTAwMDQgNS43NDEyMyAxMS40MDc5NGwyLjc1ODc3IDIuMTYyMiAyLjc1ODgtMi4xNjIyYzMuNjUzNS0yLjgzMzQgNS43NDEyLTcuMDA4OCA1Ljc0MTItMTEuNDA3OTR2LS44OTQ3NGMtMS45Mzg2IDAtMy41MDQ0LTEuNDkxMjItMy43MjgxLTMuNDI5ODJ6bS02LjQ4NjggMTIuODk5MWMtMi4yMzY4NS0xLjc4OTUtMy41Nzg5Ni00LjMyNDUtMy41Nzg5Ni03LjA4MzMxdi0uNTIxOTNjMS4xOTI5OCAwIDIuMjM2ODQtLjg5NDc0IDIuMzExNC0yLjA4NzcyaDIuOTgyNDZ2MTEuMTA5NjZ6IiBmaWxsPSIjNTg2NWYyIi8+PC9zdmc+";
-
-// Minimal inline SVG fallback for Orb Void (laurel / burnt orbs) if Discord catalog hasn't loaded yet
-const ORB_VOID_FALLBACK_URI = "data:image/svg+xml;base64,"
-    + "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOSIgZmlsbD0iIzI0MTUzYiIgc3Ryb2tlPSIjYTg1NWY3IiBzdHJva2Utd2lkdGg9IjIiLz48Y2lyY2xlIGN5PSIxMiIgY3g9IjEyIiByPSI0LjUiIGZpbGw9IiNjMDg0ZmMiLz48L3N2Zz4=";
 
 // Reference to original unpatched BadgeDirectoryStore methods (registered by index.tsx)
 let rawGetDirectoryBadgesFn: ((userId?: string) => any[]) | undefined;
@@ -72,14 +90,24 @@ export function setRawDirectoryBadgeReaders(
     rawGetDirectoryBadgeByIdFn = getBadgeById;
 }
 
+function isThirdPartyOrbsBadge(item: any): boolean {
+    if (!item || typeof item !== "object") return false;
+    const origId = String(item.originalBadgeId ?? "");
+    const badgeId = String(item.badge_id ?? "");
+    const name = String(item.name ?? "");
+    const icon = String(item.simple_icon_url ?? "");
+    if (origId.startsWith("orbs_upgrader_") || badgeId.includes("orbs_upgrader_")) return true;
+    if (/ПРЕСТИЖ|УР\.\s*[«"]/i.test(name)) return true;
+    if (badgeId === "16" && icon.startsWith("data:image/")) return true;
+    return false;
+}
+
 export function getRawDirectoryBadges(userId?: string): any[] {
     try {
-        if (rawGetDirectoryBadgesFn) {
-            const list = rawGetDirectoryBadgesFn(userId);
-            return Array.isArray(list) ? list : [];
-        }
-        const list = BadgeDirectoryStore?.getBadges?.(userId);
-        return Array.isArray(list) ? list : [];
+        const list = rawGetDirectoryBadgesFn
+            ? rawGetDirectoryBadgesFn(userId)
+            : BadgeDirectoryStore?.getBadges?.(userId);
+        return Array.isArray(list) ? list.filter(item => !isThirdPartyOrbsBadge(item)) : [];
     } catch {
         return [];
     }
@@ -87,10 +115,10 @@ export function getRawDirectoryBadges(userId?: string): any[] {
 
 export function getRawDirectoryBadgeById(badgeId: unknown, userId?: string): any {
     try {
-        if (rawGetDirectoryBadgeByIdFn) {
-            return rawGetDirectoryBadgeByIdFn(badgeId, userId);
-        }
-        return BadgeDirectoryStore?.getBadgeById?.(badgeId, userId);
+        const res = rawGetDirectoryBadgeByIdFn
+            ? rawGetDirectoryBadgeByIdFn(badgeId, userId)
+            : BadgeDirectoryStore?.getBadgeById?.(badgeId, userId);
+        return isThirdPartyOrbsBadge(res) ? undefined : res;
     } catch {
         return undefined;
     }
@@ -242,86 +270,125 @@ export const NITRO_TENURE_BADGES: NitroTenureBadgeDef[] = [
     }
 ];
 
-export const EARNABLE_BADGES: DiscordBadgeDef[] = [
+function ruYearsLabel(years: number): string {
+    if (years === 1) return "1 год";
+    if (years >= 2 && years <= 4) return `${years} года`;
+    if (years >= 10) return "10+ лет";
+    return `${years} лет`;
+}
+
+export const PROGRESSIVE_EARNABLE_BADGES: ProgressiveBadgeDef[] = [
+    {
+        id: "account_age",
+        directoryBadgeId: 18,
+        labelEn: "Account Age",
+        labelRu: "Возраст учётной записи",
+        unitEn: "years",
+        unitRu: "лет",
+        tiers: [
+            { level: 1, shortLabel: "1y", tierName: "Seed", tierNameRu: "Семя (1 год)", value: 1, rarity: 1, iconSrc: contentSvg("dda73966211a0c16533f8fcd9f1f27c27a628ef562927270e79df9b9c5e6cb12"), tooltipEn: "Account created 1 year ago (Seed)", tooltipRu: `Учётная запись создана ${ruYearsLabel(1)} назад` },
+            { level: 2, shortLabel: "2y", tierName: "Sprout", tierNameRu: "Росток (2 года)", value: 2, rarity: 1, iconSrc: contentSvg("74e1884f930b0d69986f92aeea77d3ff3d3d00c540f386b63e6ebb382d5e927d"), tooltipEn: "Account created 2 years ago (Sprout)", tooltipRu: `Учётная запись создана ${ruYearsLabel(2)} назад` },
+            { level: 3, shortLabel: "3y", tierName: "Bud", tierNameRu: "Бутон (3 года)", value: 3, rarity: 1, iconSrc: contentSvg("217dab12dcb72d4c95f2863e9dddd5c42003345a001684ea55a736172f32eea1"), tooltipEn: "Account created 3 years ago (Bud)", tooltipRu: `Учётная запись создана ${ruYearsLabel(3)} назад` },
+            { level: 4, shortLabel: "4y", tierName: "Sapling", tierNameRu: "Саженец (4 года)", value: 4, rarity: 2, iconSrc: contentSvg("26b89419a4f562ab31a1a72eac04833aa1026af937f1d53c088ec258df3db84b"), tooltipEn: "Account created 4 years ago (Sapling)", tooltipRu: `Учётная запись создана ${ruYearsLabel(4)} назад` },
+            { level: 5, shortLabel: "5y", tierName: "Blossom", tierNameRu: "Цветение (5 лет)", value: 5, rarity: 2, iconSrc: contentSvg("1db184b6d10a61a37dc30efdc74d587560fac5291c8bb329977e93bb5a312602"), tooltipEn: "Account created 5 years ago (Blossom)", tooltipRu: `Учётная запись создана ${ruYearsLabel(5)} назад` },
+            { level: 6, shortLabel: "6y", tierName: "Redwood", tierNameRu: "Секвойя (6 лет)", value: 6, rarity: 2, iconSrc: contentSvg("6b0f2ed5be272942eeabea3a0289027d164c7b1ce6a76166d1c928a57db762c5"), tooltipEn: "Account created 6 years ago (Redwood)", tooltipRu: `Учётная запись создана ${ruYearsLabel(6)} назад` },
+            { level: 7, shortLabel: "7y", tierName: "Sequoia", tierNameRu: "Гигант (7 лет)", value: 7, rarity: 3, iconSrc: contentSvg("c095e3e73591843a22dc979d1fcfe3d6cf6841d1f51387d208d19f8bed01deb7"), tooltipEn: "Account created 7 years ago (Sequoia)", tooltipRu: `Учётная запись создана ${ruYearsLabel(7)} назад` },
+            { level: 8, shortLabel: "8y", tierName: "Bristlecone", tierNameRu: "Древний (8 лет)", value: 8, rarity: 3, iconSrc: contentSvg("867feeff5acd481c80bae557c586718fb5390bbaaa1cbde55fae296a7884e799"), tooltipEn: "Account created 8 years ago (Bristlecone)", tooltipRu: `Учётная запись создана ${ruYearsLabel(8)} назад` },
+            { level: 9, shortLabel: "9y", tierName: "Stromatolite", tierNameRu: "Строматолит (9 лет)", value: 9, rarity: 5, iconSrc: contentSvg("a6f4c487be2aa012f41f1fba40e664f914ede9251f4b967d890ab5c065a29fb7"), tooltipEn: "Account created 9 years ago (Stromatolite)", tooltipRu: `Учётная запись создана ${ruYearsLabel(9)} назад` },
+            { level: 10, shortLabel: "10y+", tierName: "Primordial", tierNameRu: "Первозданный (10+ лет)", value: 10, rarity: 5, iconSrc: contentSvg("1d8caace0299b12bcc469c35ce927e838abd9c645a22fe7c556f4394e57fa79b"), tooltipEn: "Account created 10+ years ago (Primordial)", tooltipRu: `Учётная запись создана ${ruYearsLabel(10)} назад` }
+        ]
+    },
     {
         id: "streaming",
-        label: "Streaming",
-        description: "Streaming",
-        icon: "streaming",
-        iconSrc: "https://cdn.discordapp.com/assets/content/c56b451e3bf04181182c2529e9bd3659e569ea80f582858090007f0752401b38.svg",
         directoryBadgeId: 19,
-        rarity: 2,
-        earnable: true
+        labelEn: "Streaming",
+        labelRu: "Стриминг",
+        unitEn: "hours",
+        unitRu: "ч.",
+        tiers: [
+            { level: 1, shortLabel: "1h", tierName: "Newcomer", tierNameRu: "Новичок (1 ч.)", value: 1, rarity: 1, iconSrc: contentSvg("c56b451e3bf04181182c2529e9bd3659e569ea80f582858090007f0752401b38"), tooltipEn: "Streaming — Newcomer (1 hour)", tooltipRu: "Стриминг — Новичок (1 час)" },
+            { level: 2, shortLabel: "5h", tierName: "Fledgling", tierNameRu: "Начинающий (5 ч.)", value: 5, rarity: 1, iconSrc: contentSvg("2e25ba794f6f371ea0f52eb2d3c8fb2b04094a56f388515e13a9bd6d7949a018"), tooltipEn: "Streaming — Fledgling (5 hours)", tooltipRu: "Стриминг — Начинающий (5 часов)" },
+            { level: 3, shortLabel: "20h", tierName: "Breakout", tierNameRu: "Прорыв (20 ч.)", value: 20, rarity: 1, iconSrc: contentSvg("4e847b4dca20fbf1c56d3a47cac3c9204f02113c9d5a270ebebdf12909c75848"), tooltipEn: "Streaming — Breakout (20 hours)", tooltipRu: "Стриминг — Прорыв (20 часов)" },
+            { level: 4, shortLabel: "75h", tierName: "Standout", tierNameRu: "Заметный (75 ч.)", value: 75, rarity: 2, iconSrc: contentSvg("27d0e6939f13dcf113243fc9eac642b15e9764ad891e06c5ed78d45a17678582"), tooltipEn: "Streaming — Standout (75 hours)", tooltipRu: "Стриминг — Заметный (75 часов)" },
+            { level: 5, shortLabel: "150h", tierName: "Trendsetter", tierNameRu: "Трендсеттер (150 ч.)", value: 150, rarity: 2, iconSrc: contentSvg("af681483be2035f14b0f2bfe2e25a8944c97149172938888ca1008edbe037aad"), tooltipEn: "Streaming — Trendsetter (150 hours)", tooltipRu: "Стриминг — Трендсеттер (150 часов)" },
+            { level: 6, shortLabel: "300h", tierName: "Headliner", tierNameRu: "Хедлайнер (300 ч.)", value: 300, rarity: 2, iconSrc: contentSvg("e69a0c86a476c9782ea1d3e7b5ba308eec3d9d6a3eae6ab8af3180f67d16b468"), tooltipEn: "Streaming — Headliner (300 hours)", tooltipRu: "Стриминг — Хедлайнер (300 часов)" },
+            { level: 7, shortLabel: "500h", tierName: "Star", tierNameRu: "Звезда (500 ч.)", value: 500, rarity: 3, iconSrc: contentSvg("06b6206db966635cf626651bdb94eacce5a23ab05dc7f600f7d31aa482b2058c"), tooltipEn: "Streaming — Star (500 hours)", tooltipRu: "Стриминг — Звезда (500 часов)" },
+            { level: 8, shortLabel: "1k", tierName: "Sensation", tierNameRu: "Сенсация (1 000 ч.)", value: 1000, rarity: 3, iconSrc: contentSvg("1a3b9120ecd64c342083c37980b225d29ebf4544da6ab546c9268f87904c9dfe"), tooltipEn: "Streaming — Sensation (1,000 hours)", tooltipRu: "Стриминг — Сенсация (1 000 часов)" },
+            { level: 9, shortLabel: "2k", tierName: "Visionary", tierNameRu: "Визионер (2 000 ч.)", value: 2000, rarity: 5, iconSrc: contentSvg("85f714b90ed3ceb1e00e1f2069bf3ebd564962fa940c92540061537a045e54ab"), tooltipEn: "Streaming — Visionary (2,000 hours)", tooltipRu: "Стриминг — Визионер (2 000 часов)" },
+            { level: 10, shortLabel: "5k+", tierName: "Phenomenon", tierNameRu: "Феномен (5 000+ ч.)", value: 5000, rarity: 5, iconSrc: contentSvg("61331d04b7a9542b38bfa59583360c0b9b93c6496a04f99c0ab37fa1d83ec58a"), tooltipEn: "Streaming — Phenomenon (5,000+ hours)", tooltipRu: "Стриминг — Феномен (5 000+ часов)" }
+        ]
     },
     {
         id: "game_variety",
-        label: "Game Variety",
-        description: "Game Variety",
-        icon: "game_variety",
-        iconSrc: "https://cdn.discordapp.com/assets/content/ed18d5976c01a4ea19f5a13af08f0547582405cbe48b098b0822e352b8e0a822.svg",
         directoryBadgeId: 21,
-        rarity: 2,
-        earnable: true
+        labelEn: "Game Variety",
+        labelRu: "Разные игры",
+        unitEn: "games",
+        unitRu: "игр",
+        tiers: [
+            { level: 1, shortLabel: "2", tierName: "Sampler", tierNameRu: "Пробник (2 игры)", value: 2, rarity: 1, iconSrc: contentSvg("ed18d5976c01a4ea19f5a13af08f0547582405cbe48b098b0822e352b8e0a822"), tooltipEn: "Game Variety — Sampler (2 games)", tooltipRu: "Разные игры — 2 игры" },
+            { level: 2, shortLabel: "5", tierName: "Dabbler", tierNameRu: "Любитель (5 игр)", value: 5, rarity: 1, iconSrc: contentSvg("e450d5279537db06ee47a104af520b884adaa7ffc3ef2627157526bf1c58e840"), tooltipEn: "Game Variety — Dabbler (5 games)", tooltipRu: "Разные игры — 5 игр" },
+            { level: 3, shortLabel: "10", tierName: "Enthusiast", tierNameRu: "Энтузиаст (10 игр)", value: 10, rarity: 1, iconSrc: contentSvg("158a9d91b8ca9e96d4afeee38cd640fc51483a8196edb9af0c26e44727acafae"), tooltipEn: "Game Variety — Enthusiast (10 games)", tooltipRu: "Разные игры — 10 игр" },
+            { level: 4, shortLabel: "15", tierName: "Ranger", tierNameRu: "Рейнджер (15 игр)", value: 15, rarity: 2, iconSrc: contentSvg("9e491942070007f64011ae4fc478926b96433698c07621fc43bafdd5efe83912"), tooltipEn: "Game Variety — Ranger (15 games)", tooltipRu: "Разные игры — 15 игр" },
+            { level: 5, shortLabel: "20", tierName: "Explorer", tierNameRu: "Исследователь (20 игр)", value: 20, rarity: 2, iconSrc: contentSvg("e25fc55814262150e154ddb1a2b55fc5ed8ed5ba2ff1a22a33d4a41e651e370a"), tooltipEn: "Game Variety — Explorer (20 games)", tooltipRu: "Разные игры — 20 игр" },
+            { level: 6, shortLabel: "30", tierName: "Adventurer", tierNameRu: "Искатель (30 игр)", value: 30, rarity: 2, iconSrc: contentSvg("542d5277e0001ea738d5eb57b247dcab9ce6e0c29493d5892203f6258fde55b9"), tooltipEn: "Game Variety — Adventurer (30 games)", tooltipRu: "Разные игры — 30 игр" },
+            { level: 7, shortLabel: "40", tierName: "Voyager", tierNameRu: "Странник (40 игр)", value: 40, rarity: 3, iconSrc: contentSvg("082e693cb9ce98b81af618978d449409efc6522b061bc0eac6e88a949fd888c6"), tooltipEn: "Game Variety — Voyager (40 games)", tooltipRu: "Разные игры — 40 игр" },
+            { level: 8, shortLabel: "60", tierName: "Maverick", tierNameRu: "Мастер (60 игр)", value: 60, rarity: 3, iconSrc: contentSvg("6fc242e9e8259c471a5e4599cd09af5476e622a572ff235883173913bf506103"), tooltipEn: "Game Variety — Maverick (60 games)", tooltipRu: "Разные игры — 60 игр" },
+            { level: 9, shortLabel: "80", tierName: "Polymath", tierNameRu: "Эрудит (80 игр)", value: 80, rarity: 5, iconSrc: contentSvg("be9a4d119b8e0d7fc1df7e5a12081332637cb9c978a90377cb9c930500b2fbe6"), tooltipEn: "Game Variety — Polymath (80 games)", tooltipRu: "Разные игры — 80 игр" },
+            { level: 10, shortLabel: "100+", tierName: "Universalist", tierNameRu: "Универсал (100+ игр)", value: 100, rarity: 5, iconSrc: contentSvg("fcc34d343451505c642f3397cec2669a2de3a4a410fb968f794b3a1a0dcd1728"), tooltipEn: "Game Variety — Universalist (100+ games)", tooltipRu: "Разные игры — 100+ игр" }
+        ]
     },
     {
         id: "game_time",
-        label: "Game Time",
-        description: "Game Time",
-        icon: "game_time",
-        iconSrc: "https://cdn.discordapp.com/assets/content/b75fcc4dd1c65dfd4169a203e21023453fd6fe853c9b5c1fd839781fda98e80d.svg",
         directoryBadgeId: 20,
-        rarity: 2,
-        earnable: true
-    },
-    {
-        id: "account_age",
-        label: "Account Age",
-        description: "Account Age",
-        icon: "account_age",
-        iconSrc: "https://cdn.discordapp.com/assets/content/74e1884f930b0d69986f92aeea77d3ff3d3d00c540f386b63e6ebb382d5e927d.svg",
-        directoryBadgeId: 18,
-        rarity: 2,
-        earnable: true
+        labelEn: "Game Time",
+        labelRu: "Время игры",
+        unitEn: "hours",
+        unitRu: "ч.",
+        tiers: [
+            { level: 1, shortLabel: "1h", tierName: "Casual", tierNameRu: "Казуал (1 ч.)", value: 1, rarity: 1, iconSrc: contentSvg("b75fcc4dd1c65dfd4169a203e21023453fd6fe853c9b5c1fd839781fda98e80d"), tooltipEn: "Game Time — Casual (1 hour)", tooltipRu: "Время игры — 1 час" },
+            { level: 2, shortLabel: "5h", tierName: "Recreational", tierNameRu: "Игрок (5 ч.)", value: 5, rarity: 1, iconSrc: contentSvg("f0f32cb2a0003475e443b76a7a2baf454356953ecb84195c7a08c3ce2fd95b70"), tooltipEn: "Game Time — Recreational (5 hours)", tooltipRu: "Время игры — 5 часов" },
+            { level: 3, shortLabel: "20h", tierName: "Dedicated", tierNameRu: "Увлечённый (20 ч.)", value: 20, rarity: 1, iconSrc: contentSvg("e0c82f41bcad94a2a52713800fbef7687d0d2c6a6066b09d5e5876156d086e1a"), tooltipEn: "Game Time — Dedicated (20 hours)", tooltipRu: "Время игры — 20 часов" },
+            { level: 4, shortLabel: "75h", tierName: "Committed", tierNameRu: "Преданный (75 ч.)", value: 75, rarity: 2, iconSrc: contentSvg("16f2aeb7465c99efce4d67d9333e3ddcf7435d6e60d2f5f93dc0c07bc7c5a69b"), tooltipEn: "Game Time — Committed (75 hours)", tooltipRu: "Время игры — 75 часов" },
+            { level: 5, shortLabel: "150h", tierName: "Serious", tierNameRu: "Серьёзный (150 ч.)", value: 150, rarity: 2, iconSrc: contentSvg("ba26e83fa68189b41837184e38706f41c288dd29ffba266035d1a5ad9adbae22"), tooltipEn: "Game Time — Serious (150 hours)", tooltipRu: "Время игры — 150 часов" },
+            { level: 6, shortLabel: "300h", tierName: "Devoted", tierNameRu: "Ветеран (300 ч.)", value: 300, rarity: 2, iconSrc: contentSvg("851b194288f1913ece6c8d99976519e48210580d6f42d994f21e37801611ad54"), tooltipEn: "Game Time — Devoted (300 hours)", tooltipRu: "Время игры — 300 часов" },
+            { level: 7, shortLabel: "500h", tierName: "Seasoned", tierNameRu: "Закалённый (500 ч.)", value: 500, rarity: 3, iconSrc: contentSvg("8b10f5c0c30abbd521be5afc2e0dd4ec6da18bfbc689f06d93a51d06577cd84a"), tooltipEn: "Game Time — Seasoned (500 hours)", tooltipRu: "Время игры — 500 часов" },
+            { level: 8, shortLabel: "1k", tierName: "Ironclad", tierNameRu: "Железный (1 000 ч.)", value: 1000, rarity: 3, iconSrc: contentSvg("d705628490898f2cc22d669cf8b415bc03fed1ddaf98a2a8cbd97442a509293c"), tooltipEn: "Game Time — Ironclad (1,000 hours)", tooltipRu: "Время игры — 1 000 часов" },
+            { level: 9, shortLabel: "2k", tierName: "Unshakeable", tierNameRu: "Несокрушимый (2 000 ч.)", value: 2000, rarity: 5, iconSrc: contentSvg("2bddcbc9f9959dab805eb7196c8112ce9dc68b09766c8193ab499b1870e44ac7"), tooltipEn: "Game Time — Unshakeable (2,000 hours)", tooltipRu: "Время игры — 2 000 часов" },
+            { level: 10, shortLabel: "5k+", tierName: "Eternal", tierNameRu: "Вечный (5 000+ ч.)", value: 5000, rarity: 5, iconSrc: contentSvg("457ce4e657f0ced23197891cc3d75b7de29cafa065cdb8cbb81060ac0e63b07f"), tooltipEn: "Game Time — Eternal (5,000+ hours)", tooltipRu: "Время игры — 5 000+ часов" }
+        ]
     },
     {
         id: "gifting",
-        label: "Gifting",
-        description: "Gifting",
-        icon: "ac305d1b9481f312ce4419e7f8296558",
-        iconSrc: badgeCdn("ac305d1b9481f312ce4419e7f8296558"),
         directoryBadgeId: 17,
-        rarity: 2,
-        earnable: true
+        labelEn: "Gifting",
+        labelRu: "Подарки",
+        unitEn: "gifts",
+        unitRu: "подарков",
+        tiers: [
+            { level: 1, shortLabel: "1", tierName: "Patron", tierNameRu: "Меценат (1)", value: 1, rarity: 1, iconSrc: badgeCdn("ac305d1b9481f312ce4419e7f8296558"), tooltipEn: "Gifting — Patron (1 gift sent)", tooltipRu: "Подарки — Меценат (1 подарок)" },
+            { level: 2, shortLabel: "2", tierName: "Champion", tierNameRu: "Чемпион (2)", value: 2, rarity: 1, iconSrc: badgeCdn("8b7792c4f65953d3ff564f23429cb79e"), tooltipEn: "Gifting — Champion (2 gifts sent)", tooltipRu: "Подарки — Чемпион (2 подарка)" },
+            { level: 3, shortLabel: "3", tierName: "Luminary", tierNameRu: "Светоч (3)", value: 3, rarity: 2, iconSrc: badgeCdn("3119f5504b2cd09576a323908c7c3517"), tooltipEn: "Gifting — Luminary (3 gifts sent)", tooltipRu: "Подарки — Светоч (3 подарка)" },
+            { level: 4, shortLabel: "6", tierName: "Icon", tierNameRu: "Икона (6)", value: 6, rarity: 2, iconSrc: badgeCdn("64f2413c9b9803661322aaad25826b62"), tooltipEn: "Gifting — Icon (6 gifts sent)", tooltipRu: "Подарки — Икона (6 подарков)" },
+            { level: 5, shortLabel: "10", tierName: "Hero", tierNameRu: "Герой (10)", value: 10, rarity: 3, iconSrc: badgeCdn("77d65b1f210014a11eb1582ee06ab684"), tooltipEn: "Gifting — Hero (10 gifts sent)", tooltipRu: "Подарки — Герой (10 подарков)" },
+            { level: 6, shortLabel: "20+", tierName: "Legend", tierNameRu: "Легенда (20+)", value: 20, rarity: 5, iconSrc: badgeCdn("7fe346cfc5da1340087d8759a9e7a395"), tooltipEn: "Gifting — Legend (20+ gifts sent)", tooltipRu: "Подарки — Легенда (20+ подарков)" }
+        ]
     },
     {
         id: "quest_completed",
-        label: "Quest Completed",
-        description: "Completed a Quest",
-        icon: "7d9ae358c8c5e118768335dbe68b4fb8",
-        iconSrc: badgeCdn("7d9ae358c8c5e118768335dbe68b4fb8"),
         directoryBadgeId: 14,
-        rarity: 1,
-        earnable: true
-    },
-    {
-        id: "orb_profile_badge",
-        label: "Orbs Apprentice",
-        description: "Orbs Apprentice",
-        icon: "orb_profile_badge",
-        iconSrc: "https://cdn.discordapp.com/assets/content/7ec17eb0599fb95fce5411a3261bcbf6aaa81ce85ec91bcf1038f4cf36d35712.png",
-        directoryBadgeId: 16,
-        rarity: 2,
-        earnable: true
-    },
-    {
-        id: "orb_void",
-        label: "Orb Void",
-        description: "Orb Void",
-        icon: "orb_void",
-        iconSrc: ORB_VOID_FALLBACK_URI,
-        directoryBadgeId: 23,
-        rarity: 3,
-        earnable: true
+        labelEn: "Quests",
+        labelRu: "Задания",
+        unitEn: "quests",
+        unitRu: "заданий",
+        tiers: [
+            { level: 1, shortLabel: "1", tierName: "1 Quest", tierNameRu: "1 задание", value: 1, rarity: 1, iconSrc: badgeCdn("7d9ae358c8c5e118768335dbe68b4fb8"), tooltipEn: "Completed 1 Quest", tooltipRu: "Выполнено заданий: 1" },
+            { level: 2, shortLabel: "5", tierName: "5 Quests", tierNameRu: "5 заданий", value: 5, rarity: 1, iconSrc: badgeCdn("7d9ae358c8c5e118768335dbe68b4fb8"), tooltipEn: "Completed 5 Quests", tooltipRu: "Выполнено заданий: 5" },
+            { level: 3, shortLabel: "10", tierName: "10 Quests", tierNameRu: "10 заданий", value: 10, rarity: 2, iconSrc: badgeCdn("7d9ae358c8c5e118768335dbe68b4fb8"), tooltipEn: "Completed 10 Quests", tooltipRu: "Выполнено заданий: 10" },
+            { level: 4, shortLabel: "25", tierName: "25 Quests", tierNameRu: "25 заданий", value: 25, rarity: 2, iconSrc: badgeCdn("7d9ae358c8c5e118768335dbe68b4fb8"), tooltipEn: "Completed 25 Quests", tooltipRu: "Выполнено заданий: 25" },
+            { level: 5, shortLabel: "50", tierName: "50 Quests", tierNameRu: "50 заданий", value: 50, rarity: 3, iconSrc: badgeCdn("7d9ae358c8c5e118768335dbe68b4fb8"), tooltipEn: "Completed 50 Quests", tooltipRu: "Выполнено заданий: 50" },
+            { level: 6, shortLabel: "100+", tierName: "100+ Quests", tierNameRu: "100+ заданий", value: 100, rarity: 5, iconSrc: badgeCdn("7d9ae358c8c5e118768335dbe68b4fb8"), tooltipEn: "Completed 100+ Quests", tooltipRu: "Выполнено заданий: 100+" }
+        ]
     }
 ];
 
@@ -456,6 +523,15 @@ export const STANDARD_BADGES: DiscordBadgeDef[] = [
         rarity: 3,
         link: "https://discord.com/safety",
         publicFlagBit: 1 << 18
+    },
+    {
+        id: "orb_profile_badge",
+        label: "Orbs Apprentice",
+        description: "Orbs Apprentice",
+        icon: "orb_profile_badge",
+        iconSrc: "https://cdn.discordapp.com/assets/content/7ec17eb0599fb95fce5411a3261bcbf6aaa81ce85ec91bcf1038f4cf36d35712.png",
+        directoryBadgeId: 16,
+        rarity: 2
     },
     {
         id: "legacy_username",
@@ -597,14 +673,12 @@ export const BOOST_BADGES: BoostBadgeDef[] = [
     }
 ];
 
-const ALL_STATIC_BADGES: DiscordBadgeDef[] = [...EARNABLE_BADGES, ...STANDARD_BADGES];
-
-const STATIC_BADGE_MAP = new Map<string, DiscordBadgeDef>(
-    ALL_STATIC_BADGES.map(b => [b.id, b])
+const STANDARD_BADGE_MAP = new Map<string, DiscordBadgeDef>(
+    STANDARD_BADGES.map(b => [b.id, b])
 );
 
-const STATIC_BY_DIR_ID = new Map<string, DiscordBadgeDef>(
-    ALL_STATIC_BADGES.map(b => [String(b.directoryBadgeId), b])
+const PROGRESSIVE_BADGE_MAP = new Map<ProgressiveEarnableId, ProgressiveBadgeDef>(
+    PROGRESSIVE_EARNABLE_BADGES.map(b => [b.id, b])
 );
 
 const BOOST_BADGE_MAP = new Map<number, BoostBadgeDef>(
@@ -628,12 +702,18 @@ function getMonthsAgoDate(months: number, extraDays = 5): Date {
     return d;
 }
 
+function getYearsAgoDate(years: number): Date {
+    const d = new Date();
+    d.setFullYear(d.getFullYear() - Math.max(1, years));
+    d.setDate(d.getDate() - 5);
+    return d;
+}
+
 export function getNitroSinceIso(override?: BadgesOverride | null): string | undefined {
     const level = getEffectiveNitroLevel(override);
     if (level < 1) return undefined;
     const def = NITRO_BADGE_MAP.get(level);
     const months = def?.months ?? 0;
-    // Subtract months + 5 days so Discord's tenure formula (premiumSince + tenureReqNumMonths + 1 day <= now) always qualifies!
     return getMonthsAgoDate(months, months > 0 ? 5 : 15).toISOString();
 }
 
@@ -671,16 +751,16 @@ function formatBoostTooltip(def: BoostBadgeDef): string {
 }
 
 function extractLiveDirectoryIcon(dirBadge: any, tierIdx?: number): string | undefined {
-    if (!dirBadge || typeof dirBadge !== "object") return undefined;
+    if (!dirBadge || typeof dirBadge !== "object" || isThirdPartyOrbsBadge(dirBadge)) return undefined;
     if (Array.isArray(dirBadge.tiers) && dirBadge.tiers.length > 0) {
         const tier = typeof tierIdx === "number"
             ? dirBadge.tiers[Math.min(dirBadge.tiers.length - 1, Math.max(0, tierIdx))]
             : (dirBadge.tiers.find((t: any) => t?.key === dirBadge.current_tier) ?? dirBadge.tiers[0]);
         const tierUrl = tier?.simple_icon_url ?? tier?.simple_icon_raster_url ?? tier?.complex_icon_static_url;
-        if (typeof tierUrl === "string" && tierUrl) return tierUrl;
+        if (typeof tierUrl === "string" && tierUrl && !tierUrl.startsWith("data:")) return tierUrl;
     }
     const url = dirBadge.simple_icon_url ?? dirBadge.simple_icon_raster_url ?? dirBadge.complex_icon_static_url;
-    return typeof url === "string" && url ? url : undefined;
+    return typeof url === "string" && url && !url.startsWith("data:") ? url : undefined;
 }
 
 function findMatchingNitroTierIndex(tiers: any[], nitroLevel: number): number {
@@ -689,7 +769,6 @@ function findMatchingNitroTierIndex(tiers: any[], nitroLevel: number): number {
     if (def) {
         const byExactKey = tiers.findIndex(t => t?.key === def.id);
         if (byExactKey >= 0) return byExactKey;
-
         if (def.months > 0) {
             const byMonths = tiers.findIndex(t => {
                 const k = String(t?.key ?? "").toLowerCase();
@@ -698,9 +777,7 @@ function findMatchingNitroTierIndex(tiers: any[], nitroLevel: number): number {
             if (byMonths >= 0) return byMonths;
         }
     }
-    // Evolution tiers start at level 2 (1m Bronze = index 0 .. 6y+ Opal = index 7)
-    const fallbackIdx = Math.max(0, nitroLevel - 2);
-    return Math.min(tiers.length - 1, fallbackIdx);
+    return Math.min(tiers.length - 1, Math.max(0, nitroLevel - 2));
 }
 
 function findMatchingBoostTierIndex(tiers: any[], boostLevel: number): number {
@@ -728,6 +805,19 @@ function buildFallbackNitroTiers(): any[] {
     }));
 }
 
+function buildFallbackProgressiveTiers(def: ProgressiveBadgeDef): any[] {
+    const ru = isRussianLocale();
+    return def.tiers.map(t => ({
+        key: `${def.id}_tier_${t.level}`,
+        name: ru ? t.tierNameRu : t.tierName,
+        milestone_text: ru ? t.tooltipRu : t.tooltipEn,
+        simple_icon_url: t.iconSrc,
+        simple_icon_raster_url: t.iconSrc,
+        complex_icon_static_url: t.iconSrc,
+        rarity: t.rarity ?? 1
+    }));
+}
+
 export interface DiscordProfileBadgeEntry {
     id: string;
     description: string;
@@ -740,6 +830,8 @@ export interface DiscordProfileBadgeEntry {
     obtainedAt?: string;
     nitroLevel?: number;
     boostLevel?: number;
+    progressiveId?: ProgressiveEarnableId;
+    progressiveLevel?: number;
 }
 
 export function buildCustomBadgeEntries(
@@ -750,6 +842,7 @@ export function buildCustomBadgeEntries(
         return [];
     }
 
+    const ru = isRussianLocale();
     const entries: DiscordProfileBadgeEntry[] = [];
     const seen = new Set<string>();
     const rawCatalog = userId ? getRawDirectoryBadges(userId) : [];
@@ -760,6 +853,7 @@ export function buildCustomBadgeEntries(
         }
     }
 
+    // 1. Nitro Subscription Tenure
     const nitroLevel = getEffectiveNitroLevel(override);
     if (nitroLevel >= 1) {
         const nitro = NITRO_BADGE_MAP.get(nitroLevel);
@@ -786,53 +880,57 @@ export function buildCustomBadgeEntries(
         }
     }
 
-    if (Array.isArray(override?.selected)) {
-        for (const id of override.selected) {
-            if (id === "premium") continue;
-            const def = STATIC_BADGE_MAP.get(id);
-            if (def) {
-                if (seen.has(def.id)) continue;
-                seen.add(def.id);
-                const liveDir = rawByDirId.get(String(def.directoryBadgeId));
-                const liveIcon = extractLiveDirectoryIcon(liveDir);
-                entries.push({
-                    id: def.id,
-                    name: liveDir?.name || def.label,
-                    description: liveDir?.name || def.description,
-                    icon: def.icon,
-                    iconSrc: liveIcon ?? def.iconSrc,
-                    directoryBadgeId: def.directoryBadgeId,
-                    rarity: liveDir?.rarity ?? def.rarity ?? 1,
-                    ...(def.link ? { link: def.link } : {})
-                });
-                continue;
-            }
+    // 2. Progressive Earnable Badges (Account Age, Streaming, Game Variety, Game Time, Gifting, Quests)
+    if (override?.earnableLevels) {
+        for (const def of PROGRESSIVE_EARNABLE_BADGES) {
+            const level = override.earnableLevels[def.id] ?? 0;
+            if (level < 1) continue;
+            const tier = def.tiers[Math.min(def.tiers.length - 1, level - 1)];
+            if (!tier || seen.has(def.id)) continue;
 
-            // Dynamic earnable badge discovered from Discord's live BadgeDirectoryStore (e.g. "dir:23" or "dir:15")
-            if (id.startsWith("dir:")) {
-                const rawDirId = id.slice(4);
-                const numericId = /^\d+$/.test(rawDirId) ? Number(rawDirId) : rawDirId;
-                const liveDir = rawByDirId.get(rawDirId);
-                const cachedMeta = override.extraMeta?.[id];
-                const badgeKey = cachedMeta?.id || id;
-                if (seen.has(badgeKey)) continue;
-                const iconSrc = extractLiveDirectoryIcon(liveDir) ?? cachedMeta?.iconSrc;
-                const name = liveDir?.name ?? cachedMeta?.name;
-                if (!iconSrc || !name) continue;
-                seen.add(badgeKey);
-                entries.push({
-                    id: badgeKey,
-                    name,
-                    description: liveDir?.description || cachedMeta?.description || name,
-                    icon: badgeKey,
-                    iconSrc,
-                    directoryBadgeId: liveDir?.badge_id ?? cachedMeta?.directoryBadgeId ?? numericId,
-                    rarity: liveDir?.rarity ?? 2
-                });
-            }
+            const liveDir = rawByDirId.get(String(def.directoryBadgeId));
+            const liveIcon = extractLiveDirectoryIcon(liveDir, level - 1);
+            const obtainedAt = def.id === "account_age"
+                ? getYearsAgoDate(tier.value).toISOString()
+                : new Date().toISOString();
+
+            seen.add(def.id);
+            entries.push({
+                id: def.id,
+                name: ru ? def.labelRu : def.labelEn,
+                description: ru ? tier.tooltipRu : tier.tooltipEn,
+                icon: def.id,
+                iconSrc: liveIcon ?? tier.iconSrc,
+                directoryBadgeId: def.directoryBadgeId,
+                rarity: tier.rarity ?? 1,
+                obtainedAt,
+                progressiveId: def.id,
+                progressiveLevel: level
+            });
         }
     }
 
+    // 3. Standard Discord Profile Badges (pure official Discord badges only)
+    if (Array.isArray(override?.selected)) {
+        for (const id of override.selected) {
+            if (id === "premium") continue;
+            const def = STANDARD_BADGE_MAP.get(id);
+            if (!def || seen.has(def.id)) continue;
+            seen.add(def.id);
+            entries.push({
+                id: def.id,
+                name: def.label,
+                description: def.description,
+                icon: def.icon,
+                iconSrc: def.iconSrc,
+                directoryBadgeId: def.directoryBadgeId,
+                rarity: def.rarity ?? 1,
+                ...(def.link ? { link: def.link } : {})
+            });
+        }
+    }
+
+    // 4. Server Boosting Level
     const boostLevel = override?.boostLevel ?? 0;
     if (boostLevel >= 1 && boostLevel <= 9) {
         const boost = BOOST_BADGE_MAP.get(boostLevel);
@@ -882,6 +980,13 @@ export function mergeProfileBadges(
         if (customIds.has(id)) return false;
         if (hasCustomBoost && id.startsWith("guild_booster_lvl")) return false;
         if (hasCustomNitro && (id === "premium" || id.startsWith("premium_tenure_"))) return false;
+        if (override?.earnableLevels) {
+            for (const [progId, lvl] of Object.entries(override.earnableLevels)) {
+                if (typeof lvl === "number" && lvl >= 1 && (id === progId || id.startsWith(`${progId}_`))) {
+                    return false;
+                }
+            }
+        }
         return true;
     });
 
@@ -893,11 +998,12 @@ function toDirectoryBadgeEntry(
     userId: string,
     existingMatch?: Record<string, any>
 ): Record<string, any> {
-    const hasExistingTiers = Array.isArray(existingMatch?.tiers) && existingMatch.tiers.length > 0;
+    const cleanExisting = existingMatch && !isThirdPartyOrbsBadge(existingMatch) ? existingMatch : undefined;
+    const hasExistingTiers = Array.isArray(cleanExisting?.tiers) && cleanExisting.tiers.length > 0;
 
     // 1. Nitro Subscription Tenure (badge_id === 1): preserve full tier progress grid!
     if (entry.directoryBadgeId === 1 && entry.nitroLevel && entry.nitroLevel >= 1) {
-        const tiers = hasExistingTiers ? existingMatch!.tiers : buildFallbackNitroTiers();
+        const tiers = hasExistingTiers ? cleanExisting!.tiers : buildFallbackNitroTiers();
         const selectedIdx = findMatchingNitroTierIndex(tiers, entry.nitroLevel);
         const selectedTier = selectedIdx >= 0 ? tiers[selectedIdx] : tiers[0];
         const nextTier = selectedIdx >= 0 && selectedIdx + 1 < tiers.length ? tiers[selectedIdx + 1] : null;
@@ -906,35 +1012,33 @@ function toDirectoryBadgeEntry(
         const obtainedIso = entry.obtainedAt ?? getMonthsAgoDate(Math.max(1, targetMonths), 5).toISOString();
 
         const tierObtainedAt: Record<string, string> = {
-            ...(existingMatch?.tier_obtained_at ?? {})
+            ...(cleanExisting?.tier_obtained_at ?? {})
         };
         for (let i = 0; i <= Math.max(0, selectedIdx); i++) {
-            const t = tiers[i];
-            if (t?.key) {
-                tierObtainedAt[t.key] = obtainedIso;
+            if (tiers[i]?.key) {
+                tierObtainedAt[tiers[i].key] = obtainedIso;
             }
         }
 
-        const nextProgress = Array.isArray(existingMatch?.progress)
-            ? existingMatch!.progress.map((p: any) => ({
+        const nextProgress = Array.isArray(cleanExisting?.progress)
+            ? cleanExisting!.progress.map((p: any) => ({
                 ...p,
-                current: Math.max(p?.current ?? 0, targetMonths)
+                current: typeof selectedTier?.threshold === "number" ? selectedTier.threshold : targetMonths
             }))
-            : existingMatch?.progress;
+            : cleanExisting?.progress;
 
         const tierSimple = selectedTier?.simple_icon_url ?? entry.iconSrc;
         const tierRaster = selectedTier?.simple_icon_raster_url ?? tierSimple;
         const tierComplexStatic = selectedTier?.complex_icon_static_url ?? tierSimple;
-        const tierComplexAnim = selectedTier?.complex_icon_animated_url ?? existingMatch?.complex_icon_animated_url;
+        const tierComplexAnim = selectedTier?.complex_icon_animated_url ?? cleanExisting?.complex_icon_animated_url;
 
         return {
-            ...(existingMatch ?? {}),
+            ...(cleanExisting ?? {}),
             badge_id: 1,
-            name: existingMatch?.name ?? "Nitro",
-            description: existingMatch?.description ?? entry.description,
-            // Leave info_label undefined so BadgeMiniTooltip renders Discord's native localized "Подписчик Nitro с <date>"!
+            name: cleanExisting?.name ?? "Nitro",
+            description: cleanExisting?.description ?? entry.description,
             info_label: undefined,
-            rarity: selectedTier?.rarity ?? entry.rarity ?? existingMatch?.rarity ?? 1,
+            rarity: selectedTier?.rarity ?? entry.rarity ?? cleanExisting?.rarity ?? 1,
             simple_icon_url: entry.nitroLevel === 1 ? entry.iconSrc : tierSimple,
             simple_icon_raster_url: entry.nitroLevel === 1 ? entry.iconSrc : tierRaster,
             complex_icon_static_url: entry.nitroLevel === 1 ? entry.iconSrc : tierComplexStatic,
@@ -943,7 +1047,7 @@ function toDirectoryBadgeEntry(
             tier_obtained_at: tierObtainedAt,
             owned: true,
             hidden: false,
-            is_earnable: existingMatch?.is_earnable ?? true,
+            is_earnable: cleanExisting?.is_earnable ?? true,
             tiers,
             current_tier: selectedTier?.key,
             next_tier: nextTier?.key ?? null,
@@ -955,14 +1059,14 @@ function toDirectoryBadgeEntry(
 
     // 2. Server Boosting (badge_id === 12): preserve existing tiers & select chosen boost level!
     if (entry.directoryBadgeId === 12 && entry.boostLevel && hasExistingTiers) {
-        const tiers = existingMatch!.tiers;
+        const tiers = cleanExisting!.tiers;
         const selectedIdx = findMatchingBoostTierIndex(tiers, entry.boostLevel);
         const selectedTier = selectedIdx >= 0 ? tiers[selectedIdx] : tiers[0];
         const nextTier = selectedIdx >= 0 && selectedIdx + 1 < tiers.length ? tiers[selectedIdx + 1] : null;
         const obtainedIso = entry.obtainedAt ?? getMonthsAgoDate(1, 5).toISOString();
 
         const tierObtainedAt: Record<string, string> = {
-            ...(existingMatch?.tier_obtained_at ?? {})
+            ...(cleanExisting?.tier_obtained_at ?? {})
         };
         for (let i = 0; i <= Math.max(0, selectedIdx); i++) {
             if (tiers[i]?.key) {
@@ -971,10 +1075,10 @@ function toDirectoryBadgeEntry(
         }
 
         return {
-            ...(existingMatch ?? {}),
+            ...(cleanExisting ?? {}),
             badge_id: 12,
             info_label: undefined,
-            rarity: selectedTier?.rarity ?? entry.rarity ?? existingMatch?.rarity ?? 1,
+            rarity: selectedTier?.rarity ?? entry.rarity ?? cleanExisting?.rarity ?? 1,
             simple_icon_url: selectedTier?.simple_icon_url ?? entry.iconSrc,
             simple_icon_raster_url: selectedTier?.simple_icon_raster_url ?? entry.iconSrc,
             complex_icon_static_url: selectedTier?.complex_icon_static_url ?? entry.iconSrc,
@@ -990,52 +1094,82 @@ function toDirectoryBadgeEntry(
         };
     }
 
-    // 3. Any other official catalog badge with tiers (Streaming, Game Time, Game Variety, Account Age, Gifting, Orb Void, etc.):
-    if (existingMatch && hasExistingTiers) {
-        const tiers = existingMatch.tiers;
-        const activeTier = (existingMatch.current_tier != null
-            ? tiers.find((t: any) => t?.key === existingMatch.current_tier)
-            : undefined) ?? tiers[0];
-        const activeIdx = Math.max(0, tiers.indexOf(activeTier));
-        const obtainedIso = existingMatch.obtained_at ?? new Date().toISOString();
+    // 3. Progressive Earnable Badges (Account Age, Streaming, Game Variety, Game Time, Gifting, Quests)
+    if (entry.progressiveId && entry.progressiveLevel && entry.progressiveLevel >= 1) {
+        const progDef = PROGRESSIVE_BADGE_MAP.get(entry.progressiveId);
+        const tierDef = progDef?.tiers[Math.min((progDef.tiers.length) - 1, entry.progressiveLevel - 1)];
+        const tiers = hasExistingTiers
+            ? cleanExisting!.tiers
+            : (progDef ? buildFallbackProgressiveTiers(progDef) : []);
+        const selectedIdx = tiers.length > 0
+            ? Math.min(tiers.length - 1, Math.max(0, entry.progressiveLevel - 1))
+            : -1;
+        const selectedTier = selectedIdx >= 0 ? tiers[selectedIdx] : undefined;
+        const nextTier = selectedIdx >= 0 && selectedIdx + 1 < tiers.length ? tiers[selectedIdx + 1] : null;
+        const obtainedIso = entry.obtainedAt ?? new Date().toISOString();
+
         const tierObtainedAt: Record<string, string> = {
-            ...(existingMatch.tier_obtained_at ?? {})
+            ...(cleanExisting?.tier_obtained_at ?? {})
         };
-        if (activeTier?.key && !tierObtainedAt[activeTier.key]) {
-            tierObtainedAt[activeTier.key] = obtainedIso;
+        for (let i = 0; i <= Math.max(0, selectedIdx); i++) {
+            if (tiers[i]?.key) {
+                tierObtainedAt[tiers[i].key] = obtainedIso;
+            }
         }
+
+        const targetVal = tierDef?.value ?? entry.progressiveLevel;
+        const nextProgress = Array.isArray(cleanExisting?.progress)
+            ? cleanExisting!.progress.map((p: any) => ({
+                ...p,
+                current: typeof selectedTier?.threshold === "number" ? selectedTier.threshold : targetVal
+            }))
+            : cleanExisting?.progress;
+
+        const iconUrl = selectedTier?.simple_icon_url ?? entry.iconSrc;
+        const rasterUrl = selectedTier?.simple_icon_raster_url ?? iconUrl;
+        const complexUrl = selectedTier?.complex_icon_static_url ?? iconUrl;
+
         return {
-            ...existingMatch,
-            owned: true,
-            hidden: false,
+            ...(cleanExisting ?? {}),
+            badge_id: entry.directoryBadgeId,
+            name: cleanExisting?.name ?? entry.name,
+            description: cleanExisting?.description ?? entry.description,
+            info_label: hasExistingTiers ? undefined : entry.description,
+            rarity: selectedTier?.rarity ?? tierDef?.rarity ?? cleanExisting?.rarity ?? 1,
+            simple_icon_url: iconUrl,
+            simple_icon_raster_url: rasterUrl,
+            complex_icon_static_url: complexUrl,
+            complex_icon_animated_url: selectedTier?.complex_icon_animated_url ?? cleanExisting?.complex_icon_animated_url,
             obtained_at: obtainedIso,
             tier_obtained_at: tierObtainedAt,
-            current_tier: activeTier?.key,
-            next_tier: tiers[activeIdx + 1]?.key ?? existingMatch.next_tier ?? null,
-            simple_icon_url: activeTier?.simple_icon_url ?? existingMatch.simple_icon_url ?? entry.iconSrc,
-            simple_icon_raster_url: activeTier?.simple_icon_raster_url ?? existingMatch.simple_icon_raster_url ?? entry.iconSrc,
-            complex_icon_static_url: activeTier?.complex_icon_static_url ?? existingMatch.complex_icon_static_url ?? entry.iconSrc,
+            owned: true,
+            hidden: false,
+            is_earnable: cleanExisting?.is_earnable ?? true,
+            tiers,
+            current_tier: selectedTier?.key,
+            next_tier: nextTier?.key ?? null,
+            ...(nextProgress ? { progress: nextProgress } : {}),
             userId,
             originalBadgeId: entry.id
         };
     }
 
-    // 4. Non-tiered badge (Staff, Partner, Early Supporter, HypeSquad, Active Developer, Quest, Orbs, etc.)
+    // 4. Standard non-tiered Discord badge
     return {
-        ...(existingMatch ?? {}),
+        ...(cleanExisting ?? {}),
         badge_id: entry.directoryBadgeId,
-        name: existingMatch?.name ?? entry.name,
-        description: existingMatch?.description ?? entry.description,
-        info_label: existingMatch?.info_label,
-        rarity: existingMatch?.rarity ?? entry.rarity ?? 1,
-        simple_icon_url: existingMatch?.simple_icon_url ?? entry.iconSrc,
-        simple_icon_raster_url: existingMatch?.simple_icon_raster_url ?? entry.iconSrc,
-        complex_icon_static_url: existingMatch?.complex_icon_static_url ?? entry.iconSrc,
-        obtained_at: entry.obtainedAt ?? existingMatch?.obtained_at,
+        name: cleanExisting?.name ?? entry.name,
+        description: cleanExisting?.description ?? entry.description,
+        info_label: cleanExisting?.info_label,
+        rarity: cleanExisting?.rarity ?? entry.rarity ?? 1,
+        simple_icon_url: cleanExisting?.simple_icon_url ?? entry.iconSrc,
+        simple_icon_raster_url: cleanExisting?.simple_icon_raster_url ?? entry.iconSrc,
+        complex_icon_static_url: cleanExisting?.complex_icon_static_url ?? entry.iconSrc,
+        obtained_at: entry.obtainedAt ?? cleanExisting?.obtained_at,
         owned: true,
         hidden: false,
-        is_earnable: existingMatch?.is_earnable ?? false,
-        tiers: existingMatch?.tiers ?? [],
+        is_earnable: cleanExisting?.is_earnable ?? false,
+        tiers: cleanExisting?.tiers ?? [],
         userId,
         originalBadgeId: entry.id
     };
@@ -1054,7 +1188,7 @@ export function mergeDirectoryBadges(
     const custom = buildCustomBadgeEntries(override, userId);
     const existingByDirId = new Map<string, any>();
     for (const item of base) {
-        if (item && typeof item === "object" && item.badge_id != null) {
+        if (item && typeof item === "object" && item.badge_id != null && !isThirdPartyOrbsBadge(item)) {
             existingByDirId.set(String(item.badge_id), item);
         }
     }
@@ -1062,7 +1196,6 @@ export function mergeDirectoryBadges(
     const result: any[] = [];
     const emittedIds = new Set<string>();
 
-    // Emit custom badges first in EditSelf order (upgrading official entries in-place while preserving their tiers!)
     for (const entry of custom) {
         const key = String(entry.directoryBadgeId);
         if (emittedIds.has(key)) continue;
@@ -1070,7 +1203,6 @@ export function mergeDirectoryBadges(
         result.push(toDirectoryBadgeEntry(entry, userId, existingByDirId.get(key)));
     }
 
-    // Handle remaining catalog badges
     for (const item of base) {
         if (!item || typeof item !== "object") continue;
         const key = item.badge_id != null ? String(item.badge_id) : "";
@@ -1128,21 +1260,12 @@ export function computePublicFlags(originalFlags: number | undefined, override?:
         return flags;
     }
     for (const id of override.selected) {
-        const def = STATIC_BADGE_MAP.get(id);
+        const def = STANDARD_BADGE_MAP.get(id);
         if (def?.publicFlagBit) {
             flags |= def.publicFlagBit;
         }
     }
     return flags;
-}
-
-interface EditorBadgeItem {
-    id: string;
-    label: string;
-    description: string;
-    iconSrc: string;
-    directoryBadgeId: number | string;
-    dynamicMeta?: CustomDirectoryBadgeMeta;
 }
 
 export function BadgesEditor({
@@ -1161,15 +1284,15 @@ export function BadgesEditor({
     const currentUserId = UserStore?.getCurrentUser?.()?.id;
     const nitroLevel = getEffectiveNitroLevel(value);
     const current: BadgesOverride = {
-        selected: (value?.selected ?? []).filter(id => id !== "premium"),
+        selected: (value?.selected ?? []).filter(id => id !== "premium" && !id.startsWith("dir:")),
         boostLevel: value?.boostLevel ?? 0,
         nitroLevel,
-        hideOriginal: Boolean(value?.hideOriginal),
-        extraMeta: value?.extraMeta
+        earnableLevels: value?.earnableLevels ? { ...value.earnableLevels } : {},
+        hideOriginal: Boolean(value?.hideOriginal)
     };
     const selectedSet = useMemo(() => new Set(current.selected), [current.selected]);
 
-    // Read Discord's live BadgeDirectoryStore catalog reactively so we show live official icons (including 3m Silver and all "Можно получить" badges!)
+    // Read clean Discord catalog (automatically filtering out third-party OrbsBadgeUpgrader entries!)
     const rawCatalog = useStateFromStores(
         [BadgeDirectoryStore],
         () => getRawDirectoryBadges(currentUserId),
@@ -1187,59 +1310,9 @@ export function BadgesEditor({
 
     const liveNitroDir = rawByDirId.get("1");
 
-    const earnableItems = useMemo<EditorBadgeItem[]>(() => {
-        const list: EditorBadgeItem[] = [];
-        const coveredDirIds = new Set<string>(["1", "12"]); // Nitro & Boost have dedicated grids
-
-        for (const def of EARNABLE_BADGES) {
-            const dirKey = String(def.directoryBadgeId);
-            coveredDirIds.add(dirKey);
-            const live = rawByDirId.get(dirKey);
-            list.push({
-                id: def.id,
-                label: live?.name || def.label,
-                description: live?.description || def.description,
-                iconSrc: extractLiveDirectoryIcon(live) ?? def.iconSrc,
-                directoryBadgeId: def.directoryBadgeId
-            });
-        }
-
-        // Auto-discover any extra earnable / quest / promo badge from Discord's live BadgeDirectoryStore (e.g. laurel wreath, April Fools, future badges!)
-        for (const item of rawCatalog) {
-            if (!item || typeof item !== "object" || item.badge_id == null) continue;
-            const dirKey = String(item.badge_id);
-            if (coveredDirIds.has(dirKey) || STATIC_BY_DIR_ID.has(dirKey)) continue;
-            if (typeof item.badge_id === "string" && (item.badge_id.startsWith("vc-") || item.badge_id.startsWith("editself_"))) continue;
-            if (!item.is_earnable && !item.owned) continue;
-
-            const iconSrc = extractLiveDirectoryIcon(item);
-            if (!iconSrc) continue;
-            const dynId = `dir:${dirKey}`;
-            const label = String(item.name || `Badge #${dirKey}`);
-            const description = String(item.description || label);
-            coveredDirIds.add(dirKey);
-            list.push({
-                id: dynId,
-                label,
-                description,
-                iconSrc,
-                directoryBadgeId: item.badge_id,
-                dynamicMeta: {
-                    id: dynId,
-                    directoryBadgeId: item.badge_id,
-                    name: label,
-                    description,
-                    iconSrc
-                }
-            });
-        }
-
-        return list;
-    }, [rawCatalog, rawByDirId]);
-
     const previewBadges = useMemo(
         () => buildCustomBadgeEntries(current, currentUserId),
-        [current.selected, current.boostLevel, current.nitroLevel, current.hideOriginal, current.extraMeta, currentUserId]
+        [current.selected, current.boostLevel, current.nitroLevel, current.earnableLevels, current.hideOriginal, currentUserId]
     );
 
     function update(next: BadgesOverride) {
@@ -1250,24 +1323,14 @@ export function BadgesEditor({
         }
     }
 
-    function toggleBadge(id: string, dynamicMeta?: CustomDirectoryBadgeMeta) {
+    function toggleBadge(id: string) {
         if (busy) return;
-        const removing = selectedSet.has(id);
-        const nextSelected = removing
+        const nextSelected = selectedSet.has(id)
             ? current.selected.filter(item => item !== id)
             : [...current.selected, id];
-
-        let nextExtraMeta = current.extraMeta ? { ...current.extraMeta } : undefined;
-        if (!removing && dynamicMeta) {
-            nextExtraMeta = { ...(nextExtraMeta ?? {}), [id]: dynamicMeta };
-        } else if (removing && nextExtraMeta) {
-            delete nextExtraMeta[id];
-        }
-
         update({
             ...current,
-            selected: nextSelected,
-            extraMeta: nextExtraMeta
+            selected: nextSelected
         });
     }
 
@@ -1284,6 +1347,22 @@ export function BadgesEditor({
         update({
             ...current,
             boostLevel: current.boostLevel === level ? 0 : level
+        });
+    }
+
+    function selectEarnableLevel(id: ProgressiveEarnableId, level: number) {
+        if (busy) return;
+        const nextLevels = { ...(current.earnableLevels ?? {}) };
+        const prev = nextLevels[id] ?? 0;
+        const target = prev === level ? 0 : level;
+        if (target <= 0) {
+            delete nextLevels[id];
+        } else {
+            nextLevels[id] = target;
+        }
+        update({
+            ...current,
+            earnableLevels: nextLevels
         });
     }
 
@@ -1423,27 +1502,73 @@ export function BadgesEditor({
                 <Flex style={{ justifyContent: "space-between", alignItems: "center" }}>
                     <Heading>Quests &amp; Earnable Badges</Heading>
                     <Paragraph size="xs" className={cl("description")}>
-                        Streaming, Gaming, Account Age, Gifting, Quests &amp; Orbs
+                        Select tier / evolution level for each badge
                     </Paragraph>
                 </Flex>
-                <div className={cl("badgeGrid")}>
-                    {earnableItems.map(badge => {
-                        const active = selectedSet.has(badge.id);
+                <div className={cl("progList")}>
+                    {PROGRESSIVE_EARNABLE_BADGES.map(badge => {
+                        const activeLevel = current.earnableLevels?.[badge.id] ?? 0;
+                        const activeTier = activeLevel >= 1
+                            ? badge.tiers[Math.min(badge.tiers.length - 1, activeLevel - 1)]
+                            : undefined;
+                        const liveDir = rawByDirId.get(String(badge.directoryBadgeId));
+                        const headerIcon = (activeTier
+                            ? (extractLiveDirectoryIcon(liveDir, activeLevel - 1) ?? activeTier.iconSrc)
+                            : (extractLiveDirectoryIcon(liveDir, 0) ?? badge.tiers[0].iconSrc));
+                        const titleText = ru ? badge.labelRu : badge.labelEn;
+                        const stageText = activeTier
+                            ? (ru ? activeTier.tierNameRu : activeTier.tierName)
+                            : "Off";
+
                         return (
-                            <button
+                            <div
                                 key={badge.id}
-                                type="button"
-                                disabled={busy}
-                                title={badge.description}
-                                className={cl("badgeCard", active && "badgeCardSelected")}
-                                onClick={() => toggleBadge(badge.id, badge.dynamicMeta)}
+                                className={cl("progCard", activeLevel > 0 && "progCardActive")}
                             >
-                                <img src={badge.iconSrc} alt={badge.label} className={cl("badgeCardIcon")} />
-                                <span className={cl("badgeCardLabel")}>{badge.label}</span>
-                                <span className={cl("badgeCardCheck", active && "badgeCardCheckActive")}>
-                                    {active ? "✓" : ""}
-                                </span>
-                            </button>
+                                <div className={cl("progCardHeader")}>
+                                    <img
+                                        src={headerIcon}
+                                        alt={titleText}
+                                        className={cl("progCardIcon", activeLevel === 0 && "progCardIconMuted")}
+                                    />
+                                    <div className={cl("progCardMeta")}>
+                                        <Span size="sm" weight="semibold">{titleText}</Span>
+                                        <Paragraph size="xs" className={cl("description")}>
+                                            {activeTier ? (ru ? activeTier.tooltipRu : activeTier.tooltipEn) : stageText}
+                                        </Paragraph>
+                                    </div>
+                                    <Span size="xs" weight="semibold" className={cl("progStagePill", activeLevel > 0 && "progStagePillActive")}>
+                                        {activeTier ? activeTier.shortLabel : "Off"}
+                                    </Span>
+                                </div>
+                                <div className={cl("progTierStrip")}>
+                                    <button
+                                        type="button"
+                                        disabled={busy}
+                                        className={cl("progTierBtn", activeLevel === 0 && "progTierBtnSelected")}
+                                        onClick={() => selectEarnableLevel(badge.id, 0)}
+                                    >
+                                        <span>Off</span>
+                                    </button>
+                                    {badge.tiers.map((tier, idx) => {
+                                        const isSelected = activeLevel === tier.level;
+                                        const tierIcon = extractLiveDirectoryIcon(liveDir, idx) ?? tier.iconSrc;
+                                        return (
+                                            <button
+                                                key={tier.level}
+                                                type="button"
+                                                disabled={busy}
+                                                title={ru ? tier.tooltipRu : tier.tooltipEn}
+                                                className={cl("progTierBtn", isSelected && "progTierBtnSelected")}
+                                                onClick={() => selectEarnableLevel(badge.id, tier.level)}
+                                            >
+                                                <img src={tierIcon} alt={tier.shortLabel} className={cl("progTierIcon")} />
+                                                <span>{tier.shortLabel}</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
                         );
                     })}
                 </div>

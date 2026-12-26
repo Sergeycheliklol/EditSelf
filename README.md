@@ -33,8 +33,14 @@
 - **Значки профиля и эволюция Nitro (`Badges`):**
   - **Nitro Subscription Tenure:** сетка эволюции подписки Nitro (`Off`, `Nitro`, `1m` Bronze, `3m` Silver, `6m` Gold, `1y` Platinum, `2y` Diamond, `3y` Emerald, `5y` Ruby, `6y+` Opal) с официальными иконками и **настоящей карточкой прогресса Nitro** при наведении и клике (название уровня «NITRO ЗОЛОТО / ИЗУМРУД», дата «Подписчик Nitro с ...» и сетка прогресса уровней);
   - **Server Boosting Level:** выбор уровня буста сервера (`1m`–`24m`) с официальными иконками;
-  - **Quests & Earnable Badges («Можно получить»):** значки активностей и квестов Discord (**Streaming**, **Game Variety**, **Game Time**, **Account Age**, **Gifting**, **Completed a Quest**, **Orbs Apprentice**, **Orb Void**) + автоматическое подтягивание дополнительных значков из живого каталога `BadgeDirectoryStore`;
-  - **Сетка стандартных значков Discord:** Early Supporter, HypeSquad Bravery / Brilliance / Balance / Events, Bug Hunter Lv.1 / Lv.2, Active Developer, Early Verified Bot Developer, Discord Staff, Partner, Moderator Programs Alumni, Legacy Username, Supports Commands;
+  - **Quests & Earnable Badges («Можно получить») с выбором уровней эволюции:** для всех 6 прогрессивных значков Discord доступна индивидуальная настройка стадии эволюции (с официальными иконками, тултипами и прогрессом каждого уровня):
+    - **Возраст учётной записи (`Account Age`):** `Off`, `1y`–`10y+` (Seed → Primordial, тултип «Учётная запись создана N лет назад»);
+    - **Стриминг (`Streaming`):** `Off`, `1h`–`5k+` ч. (10 уровней: Newcomer → Phenomenon);
+    - **Разные игры (`Game Variety`):** `Off`, `2`–`100+` игр (10 уровней: Sampler → Universalist);
+    - **Время игры (`Game Time`):** `Off`, `1h`–`5k+` ч. (10 уровней: Casual → Eternal);
+    - **Подарки (`Gifting`):** `Off`, `1`–`20+` подарков (6 уровней: Patron → Legend);
+    - **Задания (`Quests`):** `Off`, `1`–`100+` заданий (6 уровней);
+  - **Сетка стандартных значков Discord (только официальные значки, без утечки сторонних плагинов):** Early Supporter, HypeSquad Bravery / Brilliance / Balance / Events, Bug Hunter Lv.1 / Lv.2, Active Developer, Early Verified Bot Developer, Discord Staff, Partner, Moderator Programs Alumni, Orbs Apprentice, Legacy Username, Supports Commands;
   - **Синхронизация меню «Персонализируйте значки»:** переключатель **Hide original Discord badges** синхронизирует и карточку профиля, и стандартное окно `BadgeDirectoryStore`, а выбранный уровень Nitro локально разблокирует перестановку значков и убирает Nitro-баннер.
 - **Локальный Custom Rich Presence (`Activity`):**
   - Настройка локального статуса активности в своём профиле: выбор типа (`Playing`, `Streaming`, `Listening`, `Watching`, `Competing`), название, верхняя строка (`details`), нижняя строка (`state`), прямая ссылка на картинку (`largeImage` — рендерится локально без Discord API и Application ID) и живой таймер времени;
@@ -108,7 +114,7 @@ All changes are **client-side (local only)** and persist across Discord restarts
   - Searchable **Pick From Shop** visual catalog, native **Apply in EditSelf** button in Discord's `/shop`, SKU input, and copy-from-user.
 - **Profile Badges & Nitro Tenure Evolution (`Badges`):**
   - **Nitro Subscription Tenure** grid (`Off`, `Nitro`, `1m` Bronze → `6y+` Opal) with official icons and **Discord's native Nitro progress card** on hover & click (localized tier title, subscriber date, and full evolution progress grid);
-  - **Server Boosting Levels (`1m`–`24m`)**, **Quests & Earnable Badges** (Streaming, Game Variety, Game Time, Account Age, Gifting, Completed a Quest, Orbs Apprentice, Orb Void + automatic live discovery from `BadgeDirectoryStore`), and 14 classic Discord badges;
+  - **Server Boosting Levels (`1m`–`24m`)**, **Progressive Quests & Earnable Badges** with full evolution tier selectors (Account Age `1y`–`10y+`, Streaming `1h`–`5k+`, Game Variety `2`–`100+`, Game Time `1h`–`5k+`, Gifting `1`–`20+`, Quests `1`–`100+`), and 15 pure official Discord profile badges (automatically isolating third-party badge plugins);
   - Syncs with Discord's **Customize Badges** modal (`BadgeDirectoryStore`), supports **Hide original Discord badges**, and locally unlocks badge reordering when a Nitro tier is selected.
 - **Local Custom Rich Presence (`Activity`):** Configure local profile activity (`Playing`, `Streaming`, `Listening`, `Watching`, `Competing`), name, details, state, direct `largeImage` URL (rendered locally with zero API calls), and live elapsed timer without touching other users' statuses.
 - **Presets & Shareable Base64 Codes (`Presets`):** Save full profile looks (**Save Current Look**), 1-click **Apply**, **Delete**, **Copy Preset Code** (`ES1:...` compact Base64), and **Import from Code**.

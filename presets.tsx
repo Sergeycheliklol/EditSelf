@@ -180,10 +180,14 @@ function summarizePreset(override: Partial<UserOverride>): string[] {
         tags.push("Cosmetics");
     }
     if (hasCustomBadges(override.badges)) {
+        const earnableCount = Object.values(override.badges?.earnableLevels ?? {})
+            .filter(v => typeof v === "number" && v >= 1)
+            .length;
         const count = (override.badges?.selected?.length ?? 0)
+            + earnableCount
             + ((override.badges?.boostLevel ?? 0) > 0 ? 1 : 0)
             + (getEffectiveNitroLevel(override.badges) > 0 ? 1 : 0);
-        tags.push(`Badges (${count})`);
+        tags.push(count > 0 ? `Badges (${count})` : "Badges (Hidden)");
     }
     if (hasCustomActivity(override.activity)) {
         tags.push(`RPC: ${override.activity?.name || "Activity"}`);
