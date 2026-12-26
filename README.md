@@ -1,6 +1,6 @@
 # EditSelf
 
-Пользовательский плагин для **Equicord / Vencord** (Desktop), который позволяет локально кастомизировать **свой собственный профиль** (и любых других пользователей) в Discord: имя, стиль отображаемого имени (шрифт, свечение Neon, градиент и др.), прямые ссылки на анимированные аватар и баннер, двухцветную тему профиля (Nitro Gradient), значки с эволюцией подписки Nitro и бустов, локальный Custom Rich Presence, косметику из встроенного каталога магазина Discord, пресеты образов с обменом по Base64-кодам и отображение в голосовых звонках.
+Пользовательский плагин для **Equicord / Vencord** (Desktop), который позволяет локально кастомизировать **свой собственный профиль** (и любых других пользователей) в Discord: имя, стиль отображаемого имени (шрифт, свечение Neon, градиент и др.), прямые ссылки на анимированные аватар и баннер, кастомный фон плитки участника в голосовых каналах и личных звонках (GIF/фото + затемнение и размытие), двухцветную тему профиля (Nitro Gradient), значки с эволюцией подписки Nitro и бустов, локальный Custom Rich Presence, кастомный индикатор набора текста, клан-тег, косметику из встроенного каталога магазина Discord и пресеты образов с обменом по Base64-кодам.
 
 Все изменения применяются **локально** (видны только вам в вашем клиенте) и надёжно сохраняются после перезапуска Discord.
 
@@ -11,8 +11,13 @@
 ## Возможности
 
 - **Закреплённый живой предпросмотр профиля (`Live Mini-Profile Preview`):**
-  - Широкое двухколоночное окно настроек: слева — все 10 вкладок редактора в одну строку, справа — закреплённая мини-карточка профиля и сниппет сообщения в чате (включая живой предпросмотр кастомного индикатора набора текста);
-  - В реальном времени (без закрытия окна) отображает: баннер, аватар с украшением, рамку профиля (`Profile Frame`), эффект профиля (`Profile Effect`), кастомный ник со стилем (`Font + Effect + цвета`), клан-тег, все включённые значки (`Badges`), градиент темы профиля (`Theme Colors`), табличку (`Nameplate`), статус активности (`Activity`) и индикатор набора текста (`Typing`).
+  - Широкое двухколоночное окно настроек: слева — все 10 вкладок редактора в одну строку, справа — закреплённая мини-карточка профиля, сниппет сообщения в чате (с индикатором набора текста) и мини-превью плитки голосового звонка (при включённом фоне плитки);
+  - В реальном времени (без закрытия окна) отображает: баннер, аватар с украшением, рамку профиля (`Profile Frame`), эффект профиля (`Profile Effect`), кастомный ник со стилем (`Font + Effect + цвета`), клан-тег, все включённые значки (`Badges`), градиент темы профиля (`Theme Colors`), табличку (`Nameplate`), статус активности (`Activity`), индикатор набора текста (`Typing`) и фон плитки в звонке (`Call Tile Background`).
+- **Кастомный фон плитки в голосовом канале и личном звонке (`Voice / Call Tile Background`, вкладка `Banner`):**
+  - Ставит вашу GIF-анимацию или картинку на всю плитку участника позади аватара в голосовых каналах, личных/групповых звонках, Stage-каналах и всплывающем окне звонка (`background-size: cover; background-position: center;`);
+  - Галочка **«Использовать мой баннер профиля»** для быстрого включения в 1 клик (автоматически берёт баннер из вкладки `Banner` или профиля Discord) **либо** загрузка отдельного изображения/GIF с ПК (в IndexedDB `VencordEditSelf`) / вставка прямой URL-ссылки;
+  - Ползунки **Затемнения фона** (`0%–85%`) и **Размытия фона** (`0px–16px`), применяемые строго к фоновому слою, чтобы аватар, украшение, плашка имени и зелёная рамка речи всегда оставались чёткими — с живым предпросмотром плитки прямо в окне настроек;
+  - Автоматически скрывается, когда вы включаете веб-камеру или демонстрацию экрана; сохраняется в `DataStore` и переносится в пресетах (`ES1:...`).
 - **Конструктор кастомного индикатора набора текста (`Typing` — Custom Typing Indicator BETA):**
   - Полная локальная поддержка новой бета-функции Discord «Индикатор набора текста» без подписки Nitro;
   - **3 слота для эмодзи и своих картинок/GIF** вместо стандартных трёх точек: стандартные Unicode-эмодзи, поиск по кастомным эмодзи со всех ваших серверов (`EmojiStore`), а также вкладка **«Своё изображение (Файл / URL)»** — загрузка любой картинки или анимированного GIF с ПК (сохраняется в IndexedDB `VencordEditSelf`) либо вставка прямой URL-ссылки в любой из 3 слотов (`#1`, `#2`, `#3`);
@@ -65,6 +70,7 @@
   - Сохранение текущего образа под своим именем (**Save Current Look**), применение в 1 клик (**Apply**) и удаление (**Delete**);
   - **Copy Preset Code** копирует компактный Base64-код образа (`ES1:...`) в буфер обмена, а **Import from Code** позволяет вставить код и сразу применить все настройки.
 - **Голосовые каналы и звонки:**
+  - Кастомный фон плитки участника (GIF/картинка + затемнение и размытие, как в `USRBG`, автоматически скрывается при включении камеры/стрима);
   - Кастомные аватар, украшение аватара и имя отображаются на плитках участников в звонках;
   - Зелёная рамка речи работает строго от реального микрофона, а анимация украшения аватара в звонке проигрывается только во время речи.
 - **Сохранение после перезапуска:**
@@ -114,13 +120,18 @@
 
 ## English
 
-**EditSelf** is a feature-rich **Equicord / Vencord** (Desktop) userplugin that lets you locally customize **your own Discord profile** (as well as any other user): display name, Display Name Styles (fonts + effects), direct animated avatar & banner URLs, 2-color Nitro profile themes, custom profile badges with Nitro tenure evolution, local Custom Rich Presence activity, visual shop cosmetics, shareable Base64 presets, and voice call tiles.
+**EditSelf** is a feature-rich **Equicord / Vencord** (Desktop) userplugin that lets you locally customize **your own Discord profile** (as well as any other user): display name, Display Name Styles (fonts + effects), direct animated avatar & banner URLs, custom Voice / Call Tile Backgrounds (animated GIF/image + dim & blur), 2-color Nitro profile themes, custom profile badges with Nitro tenure evolution, local Custom Rich Presence activity, Custom Typing Indicator, Custom Clan Tag, visual shop cosmetics, and shareable Base64 presets.
 
 All changes are **client-side (local only)** and persist across Discord restarts.
 
 ### Features
 
-- **Pinned Live Mini-Profile Preview:** Wide two-column settings modal (all 10 tabs in a single row) with a sticky real-time profile card & chat snippet preview on the right showing banner, avatar + decoration, Profile Frame, Profile Effect, styled Display Name, Clan Tag, all enabled Badges, Profile Theme gradient, Nameplate, live Activity timer, and Custom Typing Indicator bar as you edit.
+- **Pinned Live Mini-Profile Preview:** Wide two-column settings modal (all 10 tabs in a single row) with a sticky real-time profile card, chat snippet preview (including typing indicator), and live Voice Call Tile preview on the right showing every customization as you edit.
+- **Voice / Call Tile Background (`Banner` tab):**
+  - Renders your custom animated GIF or static image behind your avatar across the entire participant tile in voice channels, DM/Group DM calls, Stage channels, and call popouts (`background-size: cover; background-position: center;`);
+  - 1-click **Use my profile banner** toggle (reuses your EditSelf or Discord profile banner) **or** dedicated local PC image/GIF upload (persisted in IndexedDB `VencordEditSelf`) / direct URL input;
+  - Dedicated **Background Dim** (`0%–85%`) and **Background Blur** (`0px–16px`) sliders applied strictly to the background layer so your avatar, decoration, name pill, and green speaking ring stay crisp — with a live call tile preview right inside the settings modal;
+  - Automatically hidden whenever your webcam or screen share is active; persists in `DataStore` and exports/imports in `ES1:...` presets.
 - **Custom Typing Indicator Creator (`Typing` — Discord Beta Feature Unlocked):**
   - Full client-side constructor for Discord's new Beta **Custom Typing Indicator** without requiring Nitro;
   - **3 slots for emojis & custom photos/GIFs** replacing the default 3 dots: curated standard Unicode emojis, pasting any Unicode emoji, searchable custom static/animated server emojis from `EmojiStore`, plus a **Custom Image (File / URL)** tab to upload any local image/animated GIF from PC (stored in IndexedDB `VencordEditSelf`) or paste a direct image/GIF URL into any slot (`#1`, `#2`, `#3`);
@@ -142,7 +153,7 @@ All changes are **client-side (local only)** and persist across Discord restarts
   - Syncs with Discord's **Customize Badges** modal (`BadgeDirectoryStore`), supports **Hide original Discord badges**, and locally unlocks badge reordering when a Nitro tier is selected.
 - **Local Custom Rich Presence (`Activity`):** Configure local profile activity (`Playing`, `Streaming`, `Listening`, `Watching`, `Competing`), name, details, state, direct `largeImage` URL (rendered locally with zero API calls), and live elapsed timer without touching other users' statuses.
 - **Presets & Shareable Base64 Codes (`Presets`):** Save full profile looks (**Save Current Look**), 1-click **Apply**, **Delete**, **Copy Preset Code** (`ES1:...` compact Base64), and **Import from Code**.
-- **Voice Channels & Calls:** Custom avatar, decoration, and name on voice/video tiles with real speaking-ring detection and speech-bound decoration animation.
+- **Voice Channels & Calls:** Custom Voice / Call Tile Background (animated GIF/image with dim & blur, auto-hidden during webcam/screen share), custom avatar, decoration, and name on voice/video tiles with real speaking-ring detection and speech-bound decoration animation.
 - **Persistence:** Settings, badges, themes, activities, and presets persist via `@api/DataStore` (`EditSelf_Users`, `EditSelf_Presets`) and local images via IndexedDB (`VencordEditSelf`).
 
 > **Notes:**

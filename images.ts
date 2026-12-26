@@ -11,7 +11,7 @@ import { React, useCallback } from "@webpack/common";
 import { bumpDataVersion, logger, useUserOverride } from "./data";
 
 export type TypingImageKind = "typing0" | "typing1" | "typing2";
-export type ImageKind = "avatar" | "banner" | "clanIcon" | TypingImageKind;
+export type ImageKind = "avatar" | "banner" | "clanIcon" | "callBg" | TypingImageKind;
 export type UserImages = Partial<Record<ImageKind, Blob>>;
 export type ImageChanges = Partial<Record<ImageKind, Blob | null>>;
 
@@ -19,7 +19,7 @@ export const imageTypes = "image/png,image/apng,image/jpeg,image/gif,image/webp,
 export const clanIconTypes = "image/png,image/apng,image/jpeg,image/gif,image/webp,image/avif,image/svg+xml";
 const maxImageSize = 10 * 1024 * 1024;
 const dataUrlPattern = /^data:image\/(?:png|apng|jpeg|gif|webp|avif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
-const imageKinds = ["avatar", "banner", "clanIcon", "typing0", "typing1", "typing2"] as const;
+const imageKinds = ["avatar", "banner", "clanIcon", "callBg", "typing0", "typing1", "typing2"] as const;
 const dataUrlPreferredKinds = new Set<ImageKind>(["clanIcon", "typing0", "typing1", "typing2"]);
 const maxInlineDataUrlBytes = 2 * 1024 * 1024;
 let store: DataStore.UseStore;
@@ -285,7 +285,7 @@ export async function importImages(file: File) {
 
         const entry = typeof data === "string" ? { [legacyKind]: data } : data;
         if (!isRecord(entry) || !imageKinds.some(kind => Object.hasOwn(entry, kind))) {
-            throw new Error("Each backup entry must contain an avatar, banner, clan icon, or typing image.");
+            throw new Error("Each backup entry must contain an avatar, banner, call background, clan icon, or typing image.");
         }
 
         const images: ImageChanges = {};

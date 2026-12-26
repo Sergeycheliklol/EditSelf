@@ -16,6 +16,7 @@ import {
     getEffectiveNitroLevel,
     hasCustomActivity,
     hasCustomBadges,
+    hasCustomCallBackground,
     hasCustomClanTag,
     hasCustomProfileTheme,
     hasCustomTypingIndicator,
@@ -131,6 +132,7 @@ export function decodePresetCode(rawCode: string): UserOverride {
         activity: rawData.activity ?? null,
         clanTag: rawData.clanTag ?? null,
         typingIndicator: rawData.typingIndicator ?? null,
+        callBackground: rawData.callBackground ?? null,
         tag: typeof rawData.tag === "string" ? rawData.tag : "",
         flags: typeof rawData.flags === "number" && Number.isFinite(rawData.flags) ? rawData.flags : OverrideFlags.None
     };
@@ -167,6 +169,13 @@ export function decodePresetCode(rawCode: string): UserOverride {
         candidate.typingIndicator = {
             ...candidate.typingIndicator,
             emojis: [sanitizedSlots[0] ?? null, sanitizedSlots[1] ?? null, sanitizedSlots[2] ?? null]
+        };
+    }
+
+    if (candidate.callBackground) {
+        candidate.callBackground = {
+            ...candidate.callBackground,
+            imageUrl: isSafeHttpUrl(candidate.callBackground.imageUrl) ? candidate.callBackground.imageUrl.trim() : ""
         };
     }
 
@@ -238,6 +247,9 @@ function summarizePreset(override: Partial<UserOverride>): string[] {
     }
     if (hasCustomActivity(override.activity)) {
         tags.push(`RPC: ${override.activity?.name || "Activity"}`);
+    }
+    if (hasCustomCallBackground(override.callBackground)) {
+        tags.push("Call BG");
     }
     return tags;
 }

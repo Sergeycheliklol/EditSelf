@@ -18,6 +18,7 @@ import {
     getDecorationUrl,
     getOriginalPrimaryGuild,
     hasCustomActivity,
+    hasCustomCallBackground,
     hasCustomClanTag,
     hasCustomProfileTheme,
     hasCustomTypingIndicator,
@@ -103,6 +104,7 @@ export function LiveProfilePreview({
     override,
     avatarBlob,
     bannerBlob,
+    callBgBlob,
     clanIconBlob,
     typingBlobs
 }: {
@@ -110,12 +112,14 @@ export function LiveProfilePreview({
     override: UserOverride;
     avatarBlob?: Blob;
     bannerBlob?: Blob;
+    callBgBlob?: Blob;
     clanIconBlob?: Blob;
     typingBlobs?: [Blob | undefined, Blob | undefined, Blob | undefined];
 }) {
     const ru = isRussianLocale();
     const [avatarBlobUrl, setAvatarBlobUrl] = useState<string>();
     const [bannerBlobUrl, setBannerBlobUrl] = useState<string>();
+    const [callBgBlobUrl, setCallBgBlobUrl] = useState<string>();
     const [clanIconBlobUrl, setClanIconBlobUrl] = useState<string>();
     const typingSlotUrls = useTypingBlobUrls(typingBlobs);
     const [effectUrl, setEffectUrl] = useState<string>();
@@ -140,6 +144,16 @@ export function LiveProfilePreview({
         setBannerBlobUrl(url);
         return () => URL.revokeObjectURL(url);
     }, [bannerBlob]);
+
+    useLayoutEffect(() => {
+        if (!callBgBlob) {
+            setCallBgBlobUrl(undefined);
+            return;
+        }
+        const url = URL.createObjectURL(callBgBlob);
+        setCallBgBlobUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [callBgBlob]);
 
     useLayoutEffect(() => {
         if (!clanIconBlob) {
@@ -213,6 +227,17 @@ export function LiveProfilePreview({
     const bannerSrc = bannerBlobUrl
         || (override.bannerUrl.trim() && /^https?:\/\//i.test(override.bannerUrl.trim()) ? override.bannerUrl.trim() : undefined)
         || fallbackDiscordBanner;
+
+    const callBgEnabled = hasCustomCallBackground(override.callBackground);
+    const callBgCustomUrl = override.callBackground?.imageUrl?.trim();
+    const safeCallBgCustomUrl = callBgCustomUrl && /^https?:\/\//i.test(callBgCustomUrl) ? callBgCustomUrl : undefined;
+    const callBgSrc = callBgEnabled
+        ? (override.callBackground!.useProfileBanner
+            ? (bannerSrc || callBgBlobUrl || safeCallBgCustomUrl)
+            : (callBgBlobUrl || safeCallBgCustomUrl))
+        : undefined;
+    const callBgDim = override.callBackground?.dim ?? 35;
+    const callBgBlur = override.callBackground?.blur ?? 0;
 
     const themeEnabled = hasCustomProfileTheme(override.profileTheme);
     const primaryHex = themeEnabled ? intToHex(override.profileTheme!.primaryColor) : undefined;
@@ -489,6 +514,47 @@ export function LiveProfilePreview({
                     </div>
                 )}
             </div>
+
+            {callBgEnabled && (
+                <div className={cl("liveCallPreviewWrap")}>
+                    <Span size="xs" weight="semibold" className={cl("livePreviewHeading")}>
+                        {ru ? "В ЗВОНКЕ" : "IN VOICE CALL"}
+                    </Span>
+                    <div className={cl("callBgPreviewTile", "callBgPreviewTileCompact")}>
+                        <div className={cl("callBgPreviewLayer")} aria-hidden="true">
+                            {callBgSrc && (
+                                <div
+                                    className={cl("callBgPreviewImg")}
+                                    style={{
+                                        backgroundImage: `url("${callBgSrc.replace(/["\\]/g, "\\$&")}")`,
+                                        filter: callBgBlur > 0 ? `blur(${callBgBlur}px)` : undefined,
+                                        inset: callBgBlur > 0 ? `${-callBgBlur * 2}px` : "0"
+                                    }}
+                                />
+                            )}
+                            {callBgDim > 0 && (
+                                <div
+                                    className={cl("callBgPreviewDim")}
+                                    style={{ opacity: Math.min(0.85, Math.max(0, callBgDim / 100)) }}
+                                />
+                            )}
+                        </div>
+                        <div className={cl("callBgPreviewSpeakingRing")} aria-hidden="true" />
+                        <div className={cl("callBgPreviewCenter")}>
+                            <div className={cl("callBgPreviewAvatarWrap", "callBgPreviewAvatarWrapCompact")}>
+                                <img src={avatarSrc} alt="" className={cl("callBgPreviewAvatar")} />
+                                {decorationSrc && (
+                                    <img src={decorationSrc} alt="" className={cl("callBgPreviewDeco")} />
+                                )}
+                            </div>
+                        </div>
+                        <div className={cl("callBgPreviewNamePill")}>
+                            <span className={cl("callBgPreviewVoiceDot")} />
+                            <span className={cl("callBgPreviewNameText")}>{displayName}</span>
+                        </div>
+                    </div>
+                </div>
+            )}
         </aside>
     );
 }

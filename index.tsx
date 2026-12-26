@@ -25,6 +25,7 @@ import {
     ChannelRTCStore,
     ChannelStore,
     ContextMenuApi,
+    DisplayProfileUtils,
     DraftStore,
     GuildMemberStore,
     IconUtils,
@@ -70,6 +71,7 @@ import {
     getUserOverride,
     hasCustomActivity,
     hasCustomBadges,
+    hasCustomCallBackground,
     hasCustomClanTag,
     hasCustomNitro,
     hasCustomProfileTheme,
@@ -1074,6 +1076,103 @@ const ChatTypingCustomImage = ErrorBoundary.wrap(function ChatTypingCustomImage(
         />
     );
 }, { noop: true });
+
+function resolveCallTileBackgroundUrl(
+    userId: string | undefined,
+    guildId: string | null | undefined,
+    override: Partial<UserOverride>,
+    localCallBg?: string,
+    localBanner?: string
+): string | null {
+    if (!userId || !hasCustomCallBackground(override.callBackground)) {
+        return null;
+    }
+    const cfg = override.callBackground!;
+    const safeCustomUrl = cfg.imageUrl?.trim() && /^https?:\/\//i.test(cfg.imageUrl.trim())
+        ? cfg.imageUrl.trim()
+        : undefined;
+    const safeBannerUrl = override.bannerUrl?.trim() && /^https?:\/\//i.test(override.bannerUrl.trim())
+        ? override.bannerUrl.trim()
+        : undefined;
+
+    if (cfg.useProfileBanner) {
+        if (localBanner) return localBanner;
+        if (safeBannerUrl) return safeBannerUrl;
+        try {
+            const nativeBanner = DisplayProfileUtils?.getDisplayProfile?.(userId, guildId ?? undefined)?.getBannerURL?.({
+                canAnimate: true,
+                size: 1024
+            });
+            if (nativeBanner) return nativeBanner;
+        } catch {
+            // Ignore if DisplayProfileUtils is not ready yet.
+        }
+        return localCallBg ?? safeCustomUrl ?? null;
+    }
+
+    return localCallBg ?? safeCustomUrl ?? null;
+}
+
+const CallTileContentWrapper = ErrorBoundary.wrap(function CallTileContentWrapper({
+    userId,
+    guildId,
+    children
+}: {
+    userId?: string;
+    guildId?: string | null;
+    children: React.ReactNode;
+}) {
+    const override = useUserOverride(userId);
+    const localCallBg = useLocalImage(userId, "callBg");
+    const localBanner = useLocalImage(userId, "banner");
+    const profileBannerKey = useStateFromStores(
+        [UserProfileStore],
+        () => {
+            if (!userId || !override.callBackground?.enabled || !override.callBackground.useProfileBanner) {
+                return null;
+            }
+            const up = UserProfileStore?.getUserProfile?.(userId);
+            const gp = guildId ? UserProfileStore?.getGuildMemberProfile?.(userId, guildId) : null;
+            return `${gp?.banner ?? ""}|${up?.banner ?? ""}`;
+        },
+        [userId, guildId, override.callBackground?.enabled, override.callBackground?.useProfileBanner]
+    );
+
+    const bgUrl = useMemo(
+        () => resolveCallTileBackgroundUrl(userId, guildId, override, localCallBg, localBanner),
+        [userId, guildId, override, localCallBg, localBanner, profileBannerKey]
+    );
+
+    if (!bgUrl || !override.callBackground) {
+        return <>{children}</>;
+    }
+
+    const dim = Math.max(0, Math.min(85, override.callBackground.dim ?? 35));
+    const blur = Math.max(0, Math.min(16, override.callBackground.blur ?? 0));
+    const safeCssUrl = bgUrl.replace(/["\\]/g, "\\$&");
+
+    return (
+        <>
+            <div className="vc-editSelf-callTileBgLayer" aria-hidden="true">
+                <div
+                    className="vc-editSelf-callTileBgImg"
+                    style={{
+                        backgroundImage: `url("${safeCssUrl}")`,
+                        filter: blur > 0 ? `blur(${blur}px)` : undefined,
+                        inset: blur > 0 ? `${-blur * 2}px` : "0"
+                    }}
+                />
+                {dim > 0 && (
+                    <div
+                        className="vc-editSelf-callTileBgDim"
+                        style={{ opacity: dim / 100 }}
+                    />
+                )}
+            </div>
+            {children}
+        </>
+    );
+}, { fallback: ({ wrappedProps }) => wrappedProps.children });
 
 function getUserTypingIndicatorStyle(userId: string | undefined, fallback: any) {
     if (!isPluginEnabled("EditSelf") || !userId) {
@@ -2128,6 +2227,15 @@ export default definePlugin({
             }
         },
         {
+            find: ".VIDEO_TILE_BACKGROUND,primaryColor:",
+            noWarn: true,
+            replacement: {
+                // Render custom Voice / Call Tile background (GIF / image + dim + blur) behind the avatar when video & screen share are off.
+                match: /(className:\i\(\)\(\i\.\i,\{\[\i\]:\i\})(\),children:)(\i\?\(0,\i\.jsx\)\(\i,\{shouldAnimate:\i,children:\i\}\):\i)(?=\}\))/,
+                replace: "$1,$self.getCallTileBgClass(arguments[0]?.userId,arguments[0]?.guildId)$2$self.wrapCallTileContent(arguments[0]?.userId,arguments[0]?.guildId,$3)"
+            }
+        },
+        {
             find: 'type:"account_popout"',
             replacement: {
                 // The account panel renders its avatar inside a popout callback.
@@ -2215,6 +2323,37 @@ export default definePlugin({
         useUserOverride(userId);
         useLocalImage(userId, "avatar");
         useLocalImage(userId, "banner");
+        useLocalImage(userId, "callBg");
+    },
+
+    getCallTileBgClass(userId?: string, guildId?: string | null): string | undefined {
+        if (!isPluginEnabled("EditSelf") || !userId) {
+            return undefined;
+        }
+        const override = getUserOverride(userId);
+        const bgUrl = resolveCallTileBackgroundUrl(
+            userId,
+            guildId,
+            override,
+            getLocalImage(userId, "callBg"),
+            getLocalImage(userId, "banner")
+        );
+        return bgUrl ? "vc-editSelf-callTileBgHost" : undefined;
+    },
+
+    wrapCallTileContent(
+        userId: string | undefined,
+        guildId: string | null | undefined,
+        children: React.ReactNode
+    ): React.ReactNode {
+        if (!isPluginEnabled("EditSelf") || !userId) {
+            return children;
+        }
+        return (
+            <CallTileContentWrapper userId={userId} guildId={guildId}>
+                {children}
+            </CallTileContentWrapper>
+        );
     },
 
     initDisplayNameStyles(user: any, originalValue: any) {

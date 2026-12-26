@@ -2766,3 +2766,303 @@
         transform: rotate(-8deg);
     }
 }
+
+/* ===== Voice / Call Tile Background (Editor + Live Preview + Runtime Call Tile) ===== */
+
+.vc-editSelf-callBgSection {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.vc-editSelf-callBgBody {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    border-radius: var(--radius-sm, 8px);
+    border: 1px solid var(--border-subtle);
+    background: var(--background-tertiary, #1e1f22);
+}
+
+.vc-editSelf-callBgPreviewTile {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    max-height: 180px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #111214;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    isolation: isolate;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.vc-editSelf-callBgPreviewTileCompact {
+    max-height: 136px;
+    border-radius: 9px;
+}
+
+.vc-editSelf-callBgPreviewLayer {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: linear-gradient(135deg, #1b1d24 0%, #111214 100%);
+}
+
+.vc-editSelf-callBgPreviewImg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.vc-editSelf-callBgPreviewDim {
+    position: absolute;
+    inset: 0;
+    background: #000000;
+    pointer-events: none;
+}
+
+.vc-editSelf-callBgPreviewSpeakingRing {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px #23a55a;
+    pointer-events: none;
+}
+
+.vc-editSelf-callBgPreviewCenter {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.vc-editSelf-callBgPreviewAvatarWrap {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 3px #23a55a, 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+.vc-editSelf-callBgPreviewAvatarWrapCompact {
+    width: 52px;
+    height: 52px;
+}
+
+.vc-editSelf-callBgPreviewAvatar {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    background: #1e1f22;
+}
+
+.vc-editSelf-callBgPreviewDeco {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 120%;
+    height: 120%;
+    transform: translate(-50%, -50%);
+    object-fit: contain;
+    pointer-events: none;
+}
+
+.vc-editSelf-callBgPreviewNamePill {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: calc(100% - 16px);
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.68);
+    backdrop-filter: blur(4px);
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.vc-editSelf-callBgPreviewVoiceDot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #23a55a;
+    flex-shrink: 0;
+}
+
+.vc-editSelf-callBgPreviewNameText {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-editSelf-callBgPreviewEmptyBadge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 3;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #dbdee1;
+    font-size: 10.5px;
+    font-weight: 600;
+}
+
+.vc-editSelf-callBgHint {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: rgba(240, 178, 50, 0.12);
+    border: 1px solid rgba(240, 178, 50, 0.35);
+    color: #f0b232 !important;
+}
+
+.vc-editSelf-callBgCustomSource {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm, 8px);
+    border: 1px solid var(--border-subtle);
+    background: var(--background-secondary, #2b2d31);
+}
+
+.vc-editSelf-callBgSliders {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.vc-editSelf-callBgSliderRow {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.vc-editSelf-callBgSliderHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.vc-editSelf-callBgSliderValue {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 42px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--background-secondary, #2b2d31);
+    border: 1px solid var(--background-modifier-accent, #3f4147);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.vc-editSelf-rangeSlider {
+    width: 100%;
+    height: 6px;
+    margin: 4px 0;
+    appearance: none;
+    -webkit-appearance: none;
+    border-radius: 999px;
+    background: var(--background-modifier-accent, #3f4147);
+    outline: none;
+    cursor: pointer;
+}
+
+.vc-editSelf-rangeSlider:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.vc-editSelf-rangeSlider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--brand-500, #5865f2);
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+.vc-editSelf-rangeSlider::-webkit-slider-thumb:hover {
+    transform: scale(1.12);
+    background: var(--brand-560, #4752c4);
+}
+
+.vc-editSelf-liveCallPreviewWrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: var(--background-secondary, #2b2d31);
+}
+
+/* Runtime Discord Voice / DM Call Participant Tile Background */
+.vc-editSelf-callTileBgHost,
+div:has(> .vc-editSelf-callTileBgLayer) {
+    position: relative !important;
+    overflow: hidden !important;
+    isolation: isolate;
+    background-image: none !important;
+}
+
+.vc-editSelf-callTileBgHost > :not(.vc-editSelf-callTileBgLayer),
+div:has(> .vc-editSelf-callTileBgLayer) > :not(.vc-editSelf-callTileBgLayer) {
+    position: relative;
+    z-index: 2;
+}
+
+.vc-editSelf-callTileBgLayer {
+    position: absolute !important;
+    inset: 0 !important;
+    z-index: 1 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+    border-radius: inherit;
+    background-color: #111214;
+}
+
+.vc-editSelf-callTileBgImg {
+    position: absolute !important;
+    inset: 0;
+    background-size: cover !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+    pointer-events: none !important;
+}
+
+.vc-editSelf-callTileBgDim {
+    position: absolute !important;
+    inset: 0 !important;
+    background-color: #000000 !important;
+    pointer-events: none !important;
+}

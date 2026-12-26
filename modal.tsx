@@ -42,7 +42,7 @@ import { ActivityEditor } from "./activityEditor";
 import { BadgesEditor } from "./badges";
 import { ClanTagEditor } from "./clanTag";
 import { CosmeticsEditor } from "./cosmetics";
-import { emptyOverride, getUserOverride, hasFlag, logger, OverrideFlags, ProfileThemeOverride, refreshDiscordUI, saveUserOverride, UserOverride, UserTag } from "./data";
+import { CallBackgroundOverride, emptyOverride, getDecorationUrl, getUserOverride, hasFlag, logger, OverrideFlags, ProfileThemeOverride, refreshDiscordUI, saveUserOverride, UserOverride, UserTag } from "./data";
 import { exportImages, getImages, getTypingImageKind, ImageChanges, ImageKind, imageTypes, importImages, saveImageChanges, UserImages, validateImage } from "./images";
 import { LiveProfilePreview } from "./livePreview";
 import { PresetsEditor } from "./presets";
@@ -323,6 +323,315 @@ function ProfileThemeEditor({
     );
 }
 
+function isRussianLocale(): boolean {
+    return typeof navigator !== "undefined" && /^ru/i.test(navigator.language || "");
+}
+
+function CallBackgroundEditor({
+    value,
+    callBgBlob,
+    bannerBlob,
+    bannerUrl,
+    discordBannerUrl,
+    avatarUrl,
+    decorationUrl,
+    displayName,
+    disabled,
+    onFile,
+    onUrl,
+    onResetFile,
+    onChange
+}: {
+    value: CallBackgroundOverride | null;
+    callBgBlob?: Blob;
+    bannerBlob?: Blob;
+    bannerUrl: string;
+    discordBannerUrl?: string;
+    avatarUrl: string;
+    decorationUrl?: string;
+    displayName: string;
+    disabled: boolean;
+    onFile(file: File): void;
+    onUrl(url: string): void;
+    onResetFile(): void;
+    onChange(next: CallBackgroundOverride | null): void;
+}) {
+    const ru = isRussianLocale();
+    const enabled = Boolean(value?.enabled);
+    const useProfileBanner = value ? value.useProfileBanner : true;
+    const imageUrl = value?.imageUrl ?? "";
+    const dim = value?.dim ?? 35;
+    const blur = value?.blur ?? 0;
+
+    const [callBgPreview, setCallBgPreview] = useState<{ blob: Blob; src: string; }>();
+    const [bannerPreview, setBannerPreview] = useState<{ blob: Blob; src: string; }>();
+    const [urlLoadError, setUrlLoadError] = useState(false);
+
+    useLayoutEffect(() => {
+        if (!callBgBlob) {
+            setCallBgPreview(undefined);
+            return;
+        }
+        const src = URL.createObjectURL(callBgBlob);
+        setCallBgPreview({ blob: callBgBlob, src });
+        return () => URL.revokeObjectURL(src);
+    }, [callBgBlob]);
+
+    useLayoutEffect(() => {
+        if (!bannerBlob) {
+            setBannerPreview(undefined);
+            return;
+        }
+        const src = URL.createObjectURL(bannerBlob);
+        setBannerPreview({ blob: bannerBlob, src });
+        return () => URL.revokeObjectURL(src);
+    }, [bannerBlob]);
+
+    const trimmedCustomUrl = imageUrl.trim();
+    useEffect(() => {
+        setUrlLoadError(false);
+    }, [trimmedCustomUrl]);
+
+    const trimmedBannerUrl = bannerUrl.trim();
+    const safeBannerUrl = /^https?:\/\//i.test(trimmedBannerUrl) ? trimmedBannerUrl : undefined;
+    const safeCustomUrl = /^https?:\/\//i.test(trimmedCustomUrl) ? trimmedCustomUrl : undefined;
+
+    const profileBannerSrc = (bannerBlob && bannerPreview?.blob === bannerBlob ? bannerPreview.src : undefined)
+        || safeBannerUrl
+        || discordBannerUrl;
+    const customCallBgSrc = (callBgBlob && callBgPreview?.blob === callBgBlob ? callBgPreview.src : undefined)
+        || safeCustomUrl;
+    const resolvedBgSrc = useProfileBanner
+        ? (profileBannerSrc || customCallBgSrc)
+        : customCallBgSrc;
+
+    const formatLabel = callBgBlob
+        ? (ru ? "Файл с ПК" : "Local File")
+        : detectImageFormatLabel(trimmedCustomUrl);
+
+    function patch(partial: Partial<CallBackgroundOverride>) {
+        onChange({
+            enabled,
+            useProfileBanner,
+            imageUrl,
+            dim,
+            blur,
+            ...partial
+        });
+    }
+
+    return (
+        <section className={cl("section", "callBgSection")}>
+            <div className={cl("urlMetaRow")}>
+                <Heading>
+                    {ru ? "Фон плитки в звонке (Voice / Call Tile)" : "Voice / Call Tile Background"}
+                </Heading>
+                {enabled && (
+                    <span className={cl("formatChip")}>
+                        {useProfileBanner
+                            ? (ru ? "Из баннера" : "Profile Banner")
+                            : (formatLabel || (ru ? "Свой фон" : "Custom"))}
+                    </span>
+                )}
+            </div>
+
+            <FormSwitch
+                title={ru ? "Включить фон плитки в звонке" : "Enable voice / call tile background"}
+                description={ru
+                    ? "Показывает вашу картинку или GIF-анимацию на всю плитку участника позади аватара в голосовых каналах и личных звонках (автоматически скрывается при включении камеры или демонстрации экрана)."
+                    : "Display your custom image or animated GIF behind your avatar on your participant tile in voice channels and DM calls (automatically hidden while camera or screen share is active)."}
+                disabled={disabled}
+                value={enabled}
+                onChange={nextEnabled => patch({ enabled: nextEnabled })}
+                hideBorder
+            />
+
+            {enabled && (
+                <div className={cl("callBgBody")}>
+                    {/* Live miniature Voice Call Tile Preview */}
+                    <div className={cl("callBgPreviewTile")}>
+                        <div className={cl("callBgPreviewLayer")} aria-hidden="true">
+                            {resolvedBgSrc && (
+                                <div
+                                    className={cl("callBgPreviewImg")}
+                                    style={{
+                                        backgroundImage: `url("${resolvedBgSrc.replace(/["\\]/g, "\\$&")}")`,
+                                        filter: blur > 0 ? `blur(${blur}px)` : undefined,
+                                        inset: blur > 0 ? `${-blur * 2}px` : "0"
+                                    }}
+                                />
+                            )}
+                            {dim > 0 && (
+                                <div
+                                    className={cl("callBgPreviewDim")}
+                                    style={{ opacity: Math.min(0.85, Math.max(0, dim / 100)) }}
+                                />
+                            )}
+                        </div>
+
+                        <div className={cl("callBgPreviewSpeakingRing")} aria-hidden="true" />
+
+                        <div className={cl("callBgPreviewCenter")}>
+                            <div className={cl("callBgPreviewAvatarWrap")}>
+                                <img src={avatarUrl} alt="" className={cl("callBgPreviewAvatar")} />
+                                {decorationUrl && (
+                                    <img src={decorationUrl} alt="" className={cl("callBgPreviewDeco")} />
+                                )}
+                            </div>
+                        </div>
+
+                        <div className={cl("callBgPreviewNamePill")}>
+                            <span className={cl("callBgPreviewVoiceDot")} />
+                            <span className={cl("callBgPreviewNameText")}>{displayName}</span>
+                        </div>
+
+                        {!resolvedBgSrc && (
+                            <div className={cl("callBgPreviewEmptyBadge")}>
+                                {ru ? "Фон не выбран" : "No background set"}
+                            </div>
+                        )}
+                    </div>
+
+                    <FormSwitch
+                        title={ru ? "Использовать мой баннер профиля" : "Use my profile banner"}
+                        description={ru
+                            ? "Быстрое включение в 1 клик: автоматически берёт ваш текущий баннер из вкладки Banner или профиля Discord."
+                            : "1-click setup: automatically reuses your current EditSelf or Discord profile banner."}
+                        disabled={disabled}
+                        value={useProfileBanner}
+                        onChange={nextUseBanner => patch({ useProfileBanner: nextUseBanner })}
+                        hideBorder
+                    />
+
+                    {useProfileBanner && !profileBannerSrc && (
+                        <Paragraph size="xs" className={cl("callBgHint")}>
+                            {ru
+                                ? "Баннер профиля сейчас не задан. Загрузите баннер выше (или вставьте URL) либо выключите этот переключатель, чтобы выбрать отдельную картинку для звонка."
+                                : "No profile banner is currently set. Upload or paste a banner above, or disable this toggle to pick a dedicated call tile background."}
+                        </Paragraph>
+                    )}
+
+                    {!useProfileBanner && (
+                        <div className={cl("callBgCustomSource")}>
+                            <div className={cl("urlMetaRow")}>
+                                <Span size="xs" weight="semibold">
+                                    {ru ? "Отдельное изображение / GIF для звонка" : "Dedicated Call Tile Image / GIF"}
+                                </Span>
+                                {formatLabel && <span className={cl("formatChip")}>{formatLabel}</span>}
+                            </div>
+
+                            <Flex gap="8px">
+                                <FileButton
+                                    label={ru ? "Загрузить с ПК" : "Choose Image"}
+                                    accept={imageTypes}
+                                    disabled={disabled}
+                                    onSelect={onFile}
+                                />
+                                <Button
+                                    variant="secondary"
+                                    disabled={disabled || (!callBgBlob && !imageUrl)}
+                                    onClick={onResetFile}
+                                >
+                                    {ru ? "Сбросить фон" : "Reset Image"}
+                                </Button>
+                            </Flex>
+
+                            <div className={cl("urlFieldWrap")}>
+                                <TextInput
+                                    aria-label="Call tile background image URL"
+                                    placeholder={ru
+                                        ? "Прямая ссылка URL (.gif, .webp, .png, .apng) — без скачивания"
+                                        : "Direct call background URL (.gif, .webp, .png, .apng)"}
+                                    value={imageUrl}
+                                    disabled={disabled}
+                                    onChange={onUrl}
+                                />
+                                {!callBgBlob && safeCustomUrl && (
+                                    <img
+                                        key={safeCustomUrl}
+                                        src={safeCustomUrl}
+                                        alt=""
+                                        hidden
+                                        onError={() => setUrlLoadError(true)}
+                                    />
+                                )}
+                                {urlLoadError && !callBgBlob && trimmedCustomUrl && (
+                                    <Paragraph size="xs" className={cl("urlErrorText")}>
+                                        {ru
+                                            ? "Не удалось загрузить превью по этой ссылке. Убедитесь, что она ведёт напрямую на картинку или GIF."
+                                            : "Could not preview this URL. Check that it points directly to an image or GIF."}
+                                    </Paragraph>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Dim & Blur sliders */}
+                    <div className={cl("callBgSliders")}>
+                        <div className={cl("callBgSliderRow")}>
+                            <div className={cl("callBgSliderHeader")}>
+                                <Span size="xs" weight="semibold">
+                                    {ru ? "Затемнение фона" : "Background Dim"}
+                                </Span>
+                                <span className={cl("callBgSliderValue")}>{dim}%</span>
+                            </div>
+                            <input
+                                type="range"
+                                min={0}
+                                max={85}
+                                step={5}
+                                value={dim}
+                                disabled={disabled}
+                                className={cl("rangeSlider")}
+                                aria-label="Call tile background dim percentage"
+                                onChange={e => patch({ dim: Number(e.currentTarget.value) })}
+                            />
+                            <Paragraph size="xs" className={cl("description")}>
+                                {ru
+                                    ? "Затемняет только фон, чтобы аватар, ник и зелёная рамка речи оставались чёткими."
+                                    : "Dims only the background layer so your avatar, name pill, and green speaking ring stay crisp."}
+                            </Paragraph>
+                        </div>
+
+                        <div className={cl("callBgSliderRow")}>
+                            <div className={cl("callBgSliderHeader")}>
+                                <Span size="xs" weight="semibold">
+                                    {ru ? "Размытие фона" : "Background Blur"}
+                                </Span>
+                                <span className={cl("callBgSliderValue")}>{blur}px</span>
+                            </div>
+                            <input
+                                type="range"
+                                min={0}
+                                max={16}
+                                step={1}
+                                value={blur}
+                                disabled={disabled}
+                                className={cl("rangeSlider")}
+                                aria-label="Call tile background blur pixels"
+                                onChange={e => patch({ blur: Number(e.currentTarget.value) })}
+                            />
+                        </div>
+
+                        {(dim !== 35 || blur !== 0) && (
+                            <Flex gap="8px">
+                                <Button
+                                    variant="secondary"
+                                    size="small"
+                                    disabled={disabled}
+                                    onClick={() => patch({ dim: 35, blur: 0 })}
+                                >
+                                    {ru ? "Сбросить затемнение и размытие" : "Reset Dim & Blur"}
+                                </Button>
+                            </Flex>
+                        )}
+                    </div>
+                </div>
+            )}
+        </section>
+    );
+}
+
 function ImageEditor({ kind, image, url, placeholder, fallbackColor, onFile, onUrl, onReset, disabled }: {
     kind: ImageKind;
     image?: Blob;
@@ -472,10 +781,27 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
             setChanges(changes => ({ ...changes, [kind]: file }));
             if (kind === "avatar" || kind === "banner") {
                 setField(kind === "avatar" ? "avatarUrl" : "bannerUrl", "");
+            } else if (kind === "callBg") {
+                setOverride(prev => ({
+                    ...prev,
+                    callBackground: {
+                        enabled: true,
+                        useProfileBanner: false,
+                        dim: prev.callBackground?.dim ?? 35,
+                        blur: prev.callBackground?.blur ?? 0,
+                        imageUrl: ""
+                    }
+                }));
             }
             return true;
         } catch (error) {
-            const errTab: Tab = kind === "clanIcon" ? "clan" : kind.startsWith("typing") ? "typing" : kind as "avatar" | "banner";
+            const errTab: Tab = kind === "clanIcon"
+                ? "clan"
+                : kind === "callBg"
+                    ? "banner"
+                    : kind.startsWith("typing")
+                        ? "typing"
+                        : kind as "avatar" | "banner";
             setError({ tab: errTab, message: errorMessage(error) });
             return false;
         } finally {
@@ -534,6 +860,15 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
             }
         }
 
+        if (next.callBackground && !next.callBackground.useProfileBanner) {
+            const callBgUrl = next.callBackground.imageUrl?.trim();
+            if (callBgUrl && !/^https?:\/\//i.test(callBgUrl)) {
+                setError({ tab: "banner", message: "Call tile background URL must start with http:// or https://." });
+                setTab("banner");
+                return false;
+            }
+        }
+
         setBusy(true);
         setError(undefined);
         try {
@@ -557,6 +892,7 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
 
     const activeAvatarBlob = changes.avatar === null ? undefined : (changes.avatar ?? images.avatar);
     const activeBannerBlob = changes.banner === null ? undefined : (changes.banner ?? images.banner);
+    const activeCallBgBlob = changes.callBg === null ? undefined : (changes.callBg ?? images.callBg);
     const activeClanIconBlob = changes.clanIcon === null ? undefined : (changes.clanIcon ?? images.clanIcon);
     const activeTyping0Blob = changes.typing0 === null ? undefined : (changes.typing0 ?? images.typing0);
     const activeTyping1Blob = changes.typing1 === null ? undefined : (changes.typing1 ?? images.typing1);
@@ -663,12 +999,56 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                                 hideBorder
                             />
                         ) : (
-                            <ColorField
-                                label="Banner Colour"
-                                value={override.bannerColor}
-                                disabled={busy}
-                                onChange={value => setField("bannerColor", value)}
-                            />
+                            <>
+                                <ColorField
+                                    label="Banner Colour"
+                                    value={override.bannerColor}
+                                    disabled={busy}
+                                    onChange={value => setField("bannerColor", value)}
+                                />
+                                <Divider />
+                                <ErrorBoundary noop={false}>
+                                    <CallBackgroundEditor
+                                        value={override.callBackground}
+                                        callBgBlob={activeCallBgBlob}
+                                        bannerBlob={activeBannerBlob}
+                                        bannerUrl={override.bannerUrl}
+                                        discordBannerUrl={placeholder ?? undefined}
+                                        avatarUrl={activeAvatarPreview}
+                                        decorationUrl={getDecorationUrl(override.decoration, 80, true)}
+                                        displayName={override.username.trim() || user.globalName || user.username}
+                                        disabled={busy}
+                                        onFile={file => void selectImage("callBg", file)}
+                                        onUrl={value => {
+                                            if (value.trim() && (images.callBg || changes.callBg)) {
+                                                setChanges(prev => ({ ...prev, callBg: null }));
+                                            }
+                                            setOverride(prev => ({
+                                                ...prev,
+                                                callBackground: {
+                                                    enabled: prev.callBackground?.enabled ?? true,
+                                                    useProfileBanner: false,
+                                                    dim: prev.callBackground?.dim ?? 35,
+                                                    blur: prev.callBackground?.blur ?? 0,
+                                                    imageUrl: value
+                                                }
+                                            }));
+                                            setError(undefined);
+                                        }}
+                                        onResetFile={() => {
+                                            setChanges(prev => ({ ...prev, callBg: null }));
+                                            setOverride(prev => ({
+                                                ...prev,
+                                                callBackground: prev.callBackground
+                                                    ? { ...prev.callBackground, imageUrl: "" }
+                                                    : null
+                                            }));
+                                            setError(undefined);
+                                        }}
+                                        onChange={next => setField("callBackground", next)}
+                                    />
+                                </ErrorBoundary>
+                            </>
                         )}
                     </>
                 );
@@ -826,12 +1206,16 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                                     if (nextOverride.bannerUrl && (images.banner || changes.banner)) {
                                         imgUpdates.banner = null;
                                     }
+                                    if (nextOverride.callBackground?.imageUrl && !nextOverride.callBackground.useProfileBanner && (images.callBg || changes.callBg)) {
+                                        imgUpdates.callBg = null;
+                                    }
                                     if (Object.keys(imgUpdates).length) {
                                         await saveImageChanges(new Map([[user.id, imgUpdates]]));
                                         setImages(prev => {
                                             const copy = { ...prev };
                                             if (imgUpdates.avatar === null) delete copy.avatar;
                                             if (imgUpdates.banner === null) delete copy.banner;
+                                            if (imgUpdates.callBg === null) delete copy.callBg;
                                             return copy;
                                         });
                                         setChanges(prev => ({ ...prev, ...imgUpdates }));
@@ -920,6 +1304,7 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                             override={override}
                             avatarBlob={activeAvatarBlob}
                             bannerBlob={activeBannerBlob}
+                            callBgBlob={activeCallBgBlob}
                             clanIconBlob={activeClanIconBlob}
                             typingBlobs={activeTypingBlobs}
                         />
@@ -934,7 +1319,7 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                         disabled={busy}
                         onClick={() => {
                             setOverride({ ...emptyOverride });
-                            setChanges({ avatar: null, banner: null, clanIcon: null, typing0: null, typing1: null, typing2: null });
+                            setChanges({ avatar: null, banner: null, callBg: null, clanIcon: null, typing0: null, typing1: null, typing2: null });
                             setError(undefined);
                         }}
                     >
@@ -995,7 +1380,7 @@ export function SettingsAbout() {
             <section className={cl("section")}>
                 <Heading>Your Account</Heading>
                 <Paragraph>
-                    Customize your own display name, styles, avatar, banner, profile theme colors, badges, rich presence activity, pronouns, message tag, and shop cosmetics locally. Right-click your account panel in the bottom-left corner or yourself in chat/member list.
+                    Customize your own display name, styles, avatar, banner, voice/call tile background, profile theme colors, badges, rich presence activity, typing indicator, clan tag, pronouns, message tag, and shop cosmetics locally. Right-click your account panel in the bottom-left corner or yourself in chat/member list.
                 </Paragraph>
                 <Flex>
                     <Button

@@ -182,6 +182,14 @@ export interface TypingIndicatorOverride {
     customText: string;
 }
 
+export interface CallBackgroundOverride {
+    enabled: boolean;
+    useProfileBanner: boolean;
+    imageUrl: string;
+    dim: number;
+    blur: number;
+}
+
 export interface UserOverride {
     username: string;
     usernameColor: string;
@@ -199,6 +207,7 @@ export interface UserOverride {
     activity: CustomActivityOverride | null;
     clanTag: ClanTagOverride | null;
     typingIndicator: TypingIndicatorOverride | null;
+    callBackground: CallBackgroundOverride | null;
     tag: UserTag;
     flags: OverrideFlags;
 }
@@ -227,6 +236,7 @@ export const emptyOverride: UserOverride = Object.freeze({
     activity: null,
     clanTag: null,
     typingIndicator: null,
+    callBackground: null,
     tag: "",
     flags: OverrideFlags.None,
 });
@@ -295,6 +305,10 @@ export function hasCustomClanTag(clanTag?: ClanTagOverride | null): boolean {
 
 export function hasCustomTypingIndicator(typing?: TypingIndicatorOverride | null): boolean {
     return Boolean(typing?.enabled);
+}
+
+export function hasCustomCallBackground(callBg?: CallBackgroundOverride | null): boolean {
+    return Boolean(callBg?.enabled);
 }
 
 const progressiveIdSet = new Set<string>(PROGRESSIVE_EARNABLE_IDS);
@@ -535,6 +549,37 @@ export function normalizeTypingIndicator(raw: unknown): TypingIndicatorOverride 
     };
 }
 
+export function normalizeCallBackground(raw: unknown): CallBackgroundOverride | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return null;
+    }
+    const obj = raw as Partial<CallBackgroundOverride>;
+    const enabled = Boolean(obj.enabled);
+    const useProfileBanner = obj.useProfileBanner !== undefined ? Boolean(obj.useProfileBanner) : true;
+    const rawUrl = typeof obj.imageUrl === "string" ? obj.imageUrl.trim() : "";
+    const imageUrl = rawUrl && /^https?:\/\//i.test(rawUrl) ? rawUrl : "";
+    const rawDim = Number(obj.dim);
+    const dim = Number.isFinite(rawDim)
+        ? Math.max(0, Math.min(85, Math.round(rawDim)))
+        : 35;
+    const rawBlur = Number(obj.blur);
+    const blur = Number.isFinite(rawBlur)
+        ? Math.max(0, Math.min(16, Math.round(rawBlur)))
+        : 0;
+
+    if (!enabled && !imageUrl && useProfileBanner && dim === 35 && blur === 0) {
+        return null;
+    }
+
+    return {
+        enabled,
+        useProfileBanner,
+        imageUrl,
+        dim,
+        blur
+    };
+}
+
 export function sanitizeOverride(raw: Partial<UserOverride>): Partial<UserOverride> | null {
     const clean: Partial<UserOverride> = {
         ...raw,
@@ -550,7 +595,8 @@ export function sanitizeOverride(raw: Partial<UserOverride>): Partial<UserOverri
         badges: normalizeBadges(raw.badges),
         activity: normalizeActivity(raw.activity),
         clanTag: normalizeClanTag(raw.clanTag),
-        typingIndicator: normalizeTypingIndicator(raw.typingIndicator)
+        typingIndicator: normalizeTypingIndicator(raw.typingIndicator),
+        callBackground: normalizeCallBackground(raw.callBackground)
     };
 
     const hasAnyValue = Object.entries(clean).some(([key, value]) => {
