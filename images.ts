@@ -10,20 +10,35 @@ import { React, useCallback } from "@webpack/common";
 
 import { bumpDataVersion, logger, useUserOverride } from "./data";
 
-export type ImageKind = "avatar" | "banner";
+export type ImageKind = "avatar" | "banner" | "clanIcon";
 export type UserImages = Partial<Record<ImageKind, Blob>>;
 export type ImageChanges = Partial<Record<ImageKind, Blob | null>>;
 
 export const imageTypes = "image/png,image/apng,image/jpeg,image/gif,image/webp,image/avif";
+export const clanIconTypes = "image/png,image/apng,image/jpeg,image/gif,image/webp,image/avif,image/svg+xml";
 const maxImageSize = 10 * 1024 * 1024;
-const dataUrlPattern = /^data:image\/(?:png|apng|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/]+={0,2}$/;
-const imageKinds = ["avatar", "banner"] as const;
+const dataUrlPattern = /^data:image\/(?:png|apng|jpeg|gif|webp|avif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
+const imageKinds = ["avatar", "banner", "clanIcon"] as const;
 let store: DataStore.UseStore;
 let loadingImages: Promise<void> | undefined;
 
 interface SavedImage {
     blob: Blob;
     url?: string;
+    dataUrl?: string;
+}
+
+function hasAnyImage(images?: Partial<Record<ImageKind, unknown>> | null) {
+    return Boolean(images && (images.avatar || images.banner || images.clanIcon));
+}
+
+export function blobToDataUrl(blob: Blob): Promise<string> {
+    return new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(reader.error ?? new Error("Could not read image file."));
+        reader.readAsDataURL(blob);
+    });
 }
 
 const savedImages = new Map<string, Partial<Record<ImageKind, SavedImage>>>();
@@ -45,7 +60,7 @@ export function loadImages(force = false) {
         .then(entries => {
             let loadedAny = false;
             for (const [userId, images] of entries) {
-                if (images && (images.avatar || images.banner)) {
+                if (hasAnyImage(images)) {
                     updateImages(userId, images, false);
                     loadedAny = true;
                 }
@@ -77,13 +92,23 @@ function updateImages(userId: string, changes: ImageChanges, notifyVersion = tru
             URL.revokeObjectURL(previous);
         }
         if (blob) {
-            images[kind] = { blob, url: URL.createObjectURL(blob) };
+            const entry: SavedImage = { blob, url: URL.createObjectURL(blob) };
+            images[kind] = entry;
+            if (kind === "clanIcon") {
+                void blobToDataUrl(blob).then(dataUrl => {
+                    if (images[kind] === entry && dataUrl) {
+                        entry.dataUrl = dataUrl;
+                        imageListeners.get(userId)?.forEach(listener => listener());
+                        bumpDataVersion();
+                    }
+                }).catch(() => {});
+            }
         } else {
             delete images[kind];
         }
     }
 
-    if (images.avatar || images.banner) {
+    if (hasAnyImage(images)) {
         savedImages.set(userId, images);
     } else {
         savedImages.delete(userId);
@@ -98,6 +123,9 @@ function updateImages(userId: string, changes: ImageChanges, notifyVersion = tru
 export function getLocalImage(userId: string | undefined, kind: ImageKind) {
     const image = userId && savedImages.get(userId)?.[kind];
     if (image) {
+        if (kind === "clanIcon" && image.dataUrl) {
+            return image.dataUrl;
+        }
         return image.url ??= URL.createObjectURL(image.blob);
     }
 }
@@ -144,7 +172,7 @@ export async function saveImageChanges(changes: ReadonlyMap<string, ImageChanges
                     }
                 }
 
-                if (images.avatar || images.banner) {
+                if (hasAnyImage(images)) {
                     objectStore.put(images, userId);
                 } else {
                     objectStore.delete(userId);
@@ -160,9 +188,14 @@ export async function saveImageChanges(changes: ReadonlyMap<string, ImageChanges
     bumpDataVersion();
 }
 
-export async function validateImage(blob: Blob) {
-    if (!imageTypes.split(",").includes(blob.type) || !blob.size) {
-        throw new Error("Choose a PNG, APNG, JPEG, GIF, WebP, or AVIF image.");
+export async function validateImage(blob: Blob, allowSvg = false) {
+    const allowed = (allowSvg ? clanIconTypes : imageTypes).split(",");
+    if (!allowed.includes(blob.type) || !blob.size) {
+        throw new Error(
+            allowSvg
+                ? "Choose a PNG, APNG, JPEG, GIF, WebP, AVIF, or SVG image."
+                : "Choose a PNG, APNG, JPEG, GIF, WebP, or AVIF image."
+        );
     }
     if (blob.size > maxImageSize) {
         throw new Error("Images must be 10 MB or smaller.");
@@ -201,7 +234,7 @@ export async function exportImages() {
                 reader.readAsDataURL(image);
             });
         }
-        if (entry.avatar || entry.banner) {
+        if (hasAnyImage(entry)) {
             backup[userId] = entry;
         }
     }
@@ -223,7 +256,7 @@ async function readBackupImage(data: unknown) {
     }
     const response = await fetch(data);
     const image = await response.blob();
-    await validateImage(image);
+    await validateImage(image, data.startsWith("data:image/svg+xml;"));
     return image;
 }
 
@@ -244,8 +277,8 @@ export async function importImages(file: File) {
         }
 
         const entry = typeof data === "string" ? { [legacyKind]: data } : data;
-        if (!isRecord(entry) || (!Object.hasOwn(entry, "avatar") && !Object.hasOwn(entry, "banner"))) {
-            throw new Error("Each backup entry must contain an avatar or banner.");
+        if (!isRecord(entry) || (!Object.hasOwn(entry, "avatar") && !Object.hasOwn(entry, "banner") && !Object.hasOwn(entry, "clanIcon"))) {
+            throw new Error("Each backup entry must contain an avatar, banner, or clan icon.");
         }
 
         const images: ImageChanges = {};

@@ -8,9 +8,35 @@ import { isPluginEnabled } from "@api/PluginManager";
 import { Heading } from "@components/Heading";
 import { Button, Card, Divider, ErrorBoundary, Flex, FormSwitch, Paragraph, Span } from "@components/index";
 import { classNameFactory } from "@utils/css";
+import { ModalCloseButton, ModalContent, ModalFooter, ModalHeader, ModalRoot, ModalSize } from "@utils/modal";
 import { saveFile } from "@utils/web";
 import { RenderModalProps, User } from "@vencord/discord-types";
-import { ColorPicker, DisplayProfileUtils, IconUtils, loadUserSettingsModal, Modal, NavigationRouter, openModalLazy, Select, showToast, TabBar, TextInput, useEffect, useLayoutEffect, useRef, UserStore, useState } from "@webpack/common";
+import { ColorPicker, DisplayProfileUtils, IconUtils, loadUserSettingsModal, NavigationRouter, openModalLazy, Select, showToast, TabBar, TextInput, useEffect, useLayoutEffect, useRef, UserStore, useState } from "@webpack/common";
+
+const TypedModalRoot = ModalRoot as unknown as React.ComponentType<RenderModalProps & {
+    size?: ModalSize;
+    className?: string;
+    children?: React.ReactNode;
+}>;
+const TypedModalHeader = ModalHeader as unknown as React.ComponentType<{
+    className?: string;
+    separator?: boolean;
+    children?: React.ReactNode;
+}>;
+const TypedModalContent = ModalContent as unknown as React.ComponentType<{
+    className?: string;
+    scrollbarType?: "thin" | "auto" | "none";
+    children?: React.ReactNode;
+}>;
+const TypedModalFooter = ModalFooter as unknown as React.ComponentType<{
+    className?: string;
+    separator?: boolean;
+    children?: React.ReactNode;
+}>;
+const TypedModalCloseButton = ModalCloseButton as unknown as React.ComponentType<{
+    onClick(): void;
+    className?: string;
+}>;
 
 import { ActivityEditor } from "./activityEditor";
 import { BadgesEditor } from "./badges";
@@ -440,11 +466,13 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
         setBusy(true);
         setError(undefined);
         try {
-            await validateImage(file);
+            await validateImage(file, kind === "clanIcon");
             setChanges(changes => ({ ...changes, [kind]: file }));
-            setField(kind === "avatar" ? "avatarUrl" : "bannerUrl", "");
+            if (kind === "avatar" || kind === "banner") {
+                setField(kind === "avatar" ? "avatarUrl" : "bannerUrl", "");
+            }
         } catch (error) {
-            setError({ tab: kind, message: errorMessage(error) });
+            setError({ tab: kind === "clanIcon" ? "clan" : kind, message: errorMessage(error) });
         } finally {
             setBusy(false);
         }
@@ -513,6 +541,7 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
 
     const activeAvatarBlob = changes.avatar === null ? undefined : (changes.avatar ?? images.avatar);
     const activeBannerBlob = changes.banner === null ? undefined : (changes.banner ?? images.banner);
+    const activeClanIconBlob = changes.clanIcon === null ? undefined : (changes.clanIcon ?? images.clanIcon);
     const activeAvatarPreview = override.avatarUrl.trim() || user.getAvatarURL();
 
     function renderTab() {
@@ -674,9 +703,16 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                 return (
                     <ErrorBoundary noop={false}>
                         <ClanTagEditor
+                            userId={user.id}
                             value={override.clanTag}
                             previewName={override.username.trim() || user.globalName || user.username}
+                            clanIconBlob={activeClanIconBlob}
                             busy={busy}
+                            onSelectFile={file => void selectImage("clanIcon", file)}
+                            onClearFile={() => {
+                                setChanges(prev => ({ ...prev, clanIcon: null }));
+                                setError(undefined);
+                            }}
                             onChange={next => setField("clanTag", next)}
                         />
                     </ErrorBoundary>
@@ -764,80 +800,98 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
         : undefined;
 
     return (
-        <Modal
-            {...modalProps}
-            title={`Edit User ${user.username}`}
-            size="lg"
-            notice={notice}
-            input={
-                <TabBar
-                    type="top"
-                    look="brand"
-                    className={cl("tabBar")}
-                    selectedItem={tab}
-                    onItemSelect={setTab}
-                >
-                    {tabs.map(({ id, label }) => (
-                        <TabBar.Item id={id} key={id} className={cl("tab")}>
-                            {label}
-                        </TabBar.Item>
-                    ))}
-                </TabBar>
-            }
-            actions={[
-                {
-                    text: "Reset All",
-                    variant: "critical-primary",
-                    disabled: busy,
-                    onClick: () => {
-                        setOverride({ ...emptyOverride });
-                        setChanges({ avatar: null, banner: null });
-                        setError(undefined);
-                    }
-                },
-                {
-                    text: "Save",
-                    variant: "primary",
-                    disabled: busy,
-                    onClick: save
-                }
-            ]}
-        >
-            <div className={cl("editorLayout")}>
-                <div className={cl("editorMain", "modal")}>
-                    {renderTab()}
-                    {guildOption && (
-                        <>
-                            <Divider />
-                            <div className={cl("switches")}>
-                                <FormSwitch
-                                    title={`Hide server ${guildOption[2]}`}
-                                    disabled={disableGuildOptions}
-                                    value={hasFlag(override.flags, guildOption[0])}
-                                    onChange={value => toggleFlag(guildOption[0], value)}
-                                />
-                                <FormSwitch
-                                    title={`Prefer server ${guildOption[2]} over the override`}
-                                    disabled={disableGuildOptions || hasFlag(override.flags, guildOption[0])}
-                                    value={hasFlag(override.flags, guildOption[1])}
-                                    onChange={value => toggleFlag(guildOption[1], value)}
-                                    hideBorder
-                                />
-                            </div>
-                        </>
-                    )}
+        <TypedModalRoot {...modalProps} size={ModalSize.LARGE} className={cl("modalRoot")}>
+            <TypedModalHeader separator={false} className={cl("modalHeader")}>
+                <div className={cl("modalHeaderInner")}>
+                    <div className={cl("modalTitleRow")}>
+                        <Heading tag="h2" className={cl("modalTitle")}>
+                            {`Edit User ${user.username}`}
+                        </Heading>
+                        <TypedModalCloseButton onClick={modalProps.onClose} />
+                    </div>
+                    <TabBar
+                        type="top"
+                        look="brand"
+                        className={cl("tabBar")}
+                        selectedItem={tab}
+                        onItemSelect={setTab}
+                    >
+                        {tabs.map(({ id, label }) => (
+                            <TabBar.Item id={id} key={id} className={cl("tab")}>
+                                {label}
+                            </TabBar.Item>
+                        ))}
+                    </TabBar>
                 </div>
+            </TypedModalHeader>
 
-                <ErrorBoundary noop={false}>
-                    <LiveProfilePreview
-                        user={user}
-                        override={override}
-                        avatarBlob={activeAvatarBlob}
-                        bannerBlob={activeBannerBlob}
-                    />
-                </ErrorBoundary>
-            </div>
-        </Modal>
+            <TypedModalContent scrollbarType="none" className={cl("modalContent")}>
+                {notice && (
+                    <Card variant="danger" className={cl("errorNotice")}>
+                        <Paragraph size="sm">{notice.message}</Paragraph>
+                    </Card>
+                )}
+
+                <div className={cl("editorLayout")}>
+                    <div className={cl("editorMain", "modal")}>
+                        {renderTab()}
+                        {guildOption && (
+                            <>
+                                <Divider />
+                                <div className={cl("switches")}>
+                                    <FormSwitch
+                                        title={`Hide server ${guildOption[2]}`}
+                                        disabled={disableGuildOptions}
+                                        value={hasFlag(override.flags, guildOption[0])}
+                                        onChange={value => toggleFlag(guildOption[0], value)}
+                                    />
+                                    <FormSwitch
+                                        title={`Prefer server ${guildOption[2]} over the override`}
+                                        disabled={disableGuildOptions || hasFlag(override.flags, guildOption[0])}
+                                        value={hasFlag(override.flags, guildOption[1])}
+                                        onChange={value => toggleFlag(guildOption[1], value)}
+                                        hideBorder
+                                    />
+                                </div>
+                            </>
+                        )}
+                    </div>
+
+                    <ErrorBoundary noop={false}>
+                        <LiveProfilePreview
+                            user={user}
+                            override={override}
+                            avatarBlob={activeAvatarBlob}
+                            bannerBlob={activeBannerBlob}
+                            clanIconBlob={activeClanIconBlob}
+                        />
+                    </ErrorBoundary>
+                </div>
+            </TypedModalContent>
+
+            <TypedModalFooter className={cl("modalFooter")}>
+                <Flex gap="10px" style={{ justifyContent: "space-between", width: "100%" }}>
+                    <Button
+                        variant="dangerPrimary"
+                        disabled={busy}
+                        onClick={() => {
+                            setOverride({ ...emptyOverride });
+                            setChanges({ avatar: null, banner: null, clanIcon: null });
+                            setError(undefined);
+                        }}
+                    >
+                        Reset All
+                    </Button>
+                    <Button
+                        variant="primary"
+                        disabled={busy}
+                        onClick={save}
+                    >
+                        Save
+                    </Button>
+                </Flex>
+            </TypedModalFooter>
+        </TypedModalRoot>
     );
 }
 

@@ -16,6 +16,7 @@ import {
     BadgeDirectoryStore,
     CosmeticOverride,
     getDecorationUrl,
+    getOriginalPrimaryGuild,
     hasCustomActivity,
     hasCustomClanTag,
     hasCustomProfileTheme,
@@ -99,16 +100,19 @@ export function LiveProfilePreview({
     user,
     override,
     avatarBlob,
-    bannerBlob
+    bannerBlob,
+    clanIconBlob
 }: {
     user: User;
     override: UserOverride;
     avatarBlob?: Blob;
     bannerBlob?: Blob;
+    clanIconBlob?: Blob;
 }) {
     const ru = isRussianLocale();
     const [avatarBlobUrl, setAvatarBlobUrl] = useState<string>();
     const [bannerBlobUrl, setBannerBlobUrl] = useState<string>();
+    const [clanIconBlobUrl, setClanIconBlobUrl] = useState<string>();
     const [effectUrl, setEffectUrl] = useState<string>();
     const [now, setNow] = useState(() => Date.now());
 
@@ -131,6 +135,16 @@ export function LiveProfilePreview({
         setBannerBlobUrl(url);
         return () => URL.revokeObjectURL(url);
     }, [bannerBlob]);
+
+    useLayoutEffect(() => {
+        if (!clanIconBlob) {
+            setClanIconBlobUrl(undefined);
+            return;
+        }
+        const url = URL.createObjectURL(clanIconBlob);
+        setClanIconBlobUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [clanIconBlob]);
 
     const effectKey = typeof override.profileEffect === "object"
         ? `${override.profileEffect.skuId}|${override.profileEffect.previewUrl ?? ""}`
@@ -219,13 +233,18 @@ export function LiveProfilePreview({
     );
 
     const clanInfo = useMemo(() => {
-        if (hasCustomClanTag(override.clanTag) && override.clanTag) {
+        // Strictly reflect live form state when clanTag is present in the form!
+        if (override.clanTag) {
+            if (!hasCustomClanTag(override.clanTag)) {
+                return null;
+            }
             return {
                 tag: clampClanTagText(override.clanTag.tag),
-                iconSrc: getClanTagPreviewIconSrc(override.clanTag)
+                iconSrc: getClanTagPreviewIconSrc(override.clanTag, clanIconBlobUrl, user.id)
             };
         }
-        const orig = (user as any).primaryGuild;
+        // Only fall back to the user's real unpatched Discord primaryGuild (never stale EditSelf state).
+        const orig = getOriginalPrimaryGuild(user);
         if (orig?.identityEnabled && orig?.tag) {
             const cdn = window.GLOBAL_ENV?.CDN_HOST || "cdn.discordapp.com";
             return {
@@ -236,7 +255,7 @@ export function LiveProfilePreview({
             };
         }
         return null;
-    }, [override.clanTag, user]);
+    }, [override.clanTag, clanIconBlobUrl, user]);
 
     const messageTagText = override.tag && override.tag !== "NONE" ? MESSAGE_TAG_LABELS[override.tag] : undefined;
     const pronouns = override.pronouns.trim();

@@ -68,12 +68,14 @@ import {
     getUserOverride,
     hasCustomActivity,
     hasCustomBadges,
+    hasCustomClanTag,
     hasCustomNitro,
     hasCustomProfileTheme,
     hasFlag,
     loadPresets,
     loadUserOverrides,
     logger,
+    ORIG_PRIMARY_GUILD,
     OverrideFlags,
     PresenceStore,
     refreshDiscordUI,
@@ -318,7 +320,6 @@ const CUSTOM_BANNER_SENTINEL = "a_editself_custom_banner";
 const ORIG_DISPLAY_NAME_STYLES = Symbol("EditSelf.origDisplayNameStyles");
 const ORIG_PUBLIC_FLAGS = Symbol("EditSelf.origPublicFlags");
 const ORIG_PREMIUM_TYPE = Symbol("EditSelf.origPremiumType");
-const ORIG_PRIMARY_GUILD = Symbol("EditSelf.origPrimaryGuild");
 const patchedDisplayNameUsers = new WeakSet<object>();
 const patchedPublicFlagsUsers = new WeakSet<object>();
 const patchedPremiumTypeUsers = new WeakSet<object>();
@@ -854,7 +855,7 @@ function getUserPrimaryGuild(userId: string | undefined, fallback: any) {
     if (!isPluginEnabled("EditSelf") || !userId) {
         return fallback;
     }
-    const custom = buildDiscordPrimaryGuild(getUserOverride(userId).clanTag);
+    const custom = buildDiscordPrimaryGuild(getUserOverride(userId).clanTag, userId);
     return custom ?? fallback;
 }
 
@@ -1708,6 +1709,10 @@ export default definePlugin({
                 {
                     match: /(?<=\(0,\i\.\i\)\(\i,\i,\i\)&&null!=(\i)\?)(\i)(?=\?)/,
                     replace: "($2||$self.isCustomClanGuild($1))"
+                },
+                {
+                    match: /(?<=guildId:(\i),guildTag:\i,guildBadge:\i,className:)(\i)\(\)\((\i\.\i),(\i),(\i)\)/,
+                    replace: "$2()($3,$4,$5,$self.getCustomClanClassName(arguments[0]?.userId,$1))"
                 }
             ]
         },
@@ -1833,7 +1838,18 @@ export default definePlugin({
         return isCustomClanGuildId(guildId);
     },
 
+    getCustomClanClassName(userId: unknown, guildId: unknown) {
+        if (isCustomClanGuildId(guildId)) {
+            return "vc-editSelf-nativeClanTag";
+        }
+        if (typeof userId === "string" && hasCustomClanTag(getUserOverride(userId).clanTag)) {
+            return "vc-editSelf-nativeClanTag";
+        }
+        return undefined;
+    },
+
     useClanTag(userId?: string) {
+        useLocalImage(userId, "clanIcon");
         return useUserOverride(userId).clanTag;
     },
 

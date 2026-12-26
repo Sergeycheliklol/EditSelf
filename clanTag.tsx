@@ -7,15 +7,17 @@
 import { Heading } from "@components/Heading";
 import { Button, Divider, ErrorBoundary, Flex, FormSwitch, Paragraph, Span } from "@components/index";
 import { classNameFactory } from "@utils/css";
-import { ColorPicker, GuildStore, IconUtils, React, TextInput, useMemo, useState } from "@webpack/common";
+import { ColorPicker, GuildStore, IconUtils, React, TextInput, useLayoutEffect, useMemo, useRef, useState } from "@webpack/common";
 
 import { ClanTagIconMode, ClanTagOverride, hasCustomClanTag } from "./data";
+import { getLocalImage } from "./images";
 
 const cl = classNameFactory("vc-editSelf-");
 
 export const CUSTOM_CLAN_GUILD_ID = "editself_custom_clan";
 const CLAN_URL_PREFIX = "editself:url:";
 const CLAN_ICON_PREFIX = "editself:icon:";
+const CLAN_LOCAL_PREFIX = "editself:local:";
 
 export interface ClanPresetIconDef {
     id: string;
@@ -193,9 +195,16 @@ export function buildPresetClanIconUri(iconId?: string, color?: string): string 
     return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-export function getClanTagPreviewIconSrc(clanTag?: ClanTagOverride | null): string | undefined {
+export function getClanTagPreviewIconSrc(
+    clanTag?: ClanTagOverride | null,
+    localIconUrl?: string,
+    userId?: string
+): string | undefined {
     if (!clanTag) return undefined;
     if (clanTag.iconMode === "none") return undefined;
+    if (clanTag.iconMode === "file") {
+        return localIconUrl || (userId ? getLocalImage(userId, "clanIcon") : undefined);
+    }
     if (clanTag.iconMode === "url") {
         const url = clanTag.iconUrl?.trim();
         return url && /^https?:\/\//i.test(url) ? url : undefined;
@@ -219,7 +228,7 @@ export function getClanTagPreviewIconSrc(clanTag?: ClanTagOverride | null): stri
     return buildPresetClanIconUri(clanTag.presetIcon, clanTag.iconColor);
 }
 
-export function buildDiscordPrimaryGuild(clanTag?: ClanTagOverride | null) {
+export function buildDiscordPrimaryGuild(clanTag?: ClanTagOverride | null, userId?: string) {
     if (!hasCustomClanTag(clanTag) || !clanTag) {
         return null;
     }
@@ -234,9 +243,13 @@ export function buildDiscordPrimaryGuild(clanTag?: ClanTagOverride | null) {
         if (clanTag.guildBadge) {
             badge = clanTag.guildBadge;
         } else {
-            const iconUrl = getClanTagPreviewIconSrc(clanTag);
+            const iconUrl = getClanTagPreviewIconSrc(clanTag, undefined, userId);
             badge = iconUrl ? `${CLAN_URL_PREFIX}${iconUrl}` : null;
         }
+    } else if (clanTag.iconMode === "file") {
+        badge = userId && getLocalImage(userId, "clanIcon")
+            ? `${CLAN_LOCAL_PREFIX}${userId}`
+            : null;
     } else if (clanTag.iconMode === "url") {
         const url = clanTag.iconUrl?.trim();
         badge = url && /^https?:\/\//i.test(url) ? `${CLAN_URL_PREFIX}${url}` : null;
@@ -256,6 +269,10 @@ export function buildDiscordPrimaryGuild(clanTag?: ClanTagOverride | null) {
 
 export function resolveCustomClanBadgeUrl(_guildId: unknown, badge: unknown): string | null | undefined {
     if (typeof badge !== "string") return undefined;
+    if (badge.startsWith(CLAN_LOCAL_PREFIX)) {
+        const uid = badge.slice(CLAN_LOCAL_PREFIX.length).trim();
+        return (uid ? getLocalImage(uid, "clanIcon") : undefined) ?? null;
+    }
     if (badge.startsWith(CLAN_URL_PREFIX)) {
         const url = badge.slice(CLAN_URL_PREFIX.length).trim();
         return /^https?:\/\//i.test(url) ? url : null;
@@ -283,18 +300,38 @@ interface GuildOptionEntry {
 }
 
 export function ClanTagEditor({
+    userId,
     value,
     previewName,
+    clanIconBlob,
     busy,
+    onSelectFile,
+    onClearFile,
     onChange
 }: {
+    userId: string;
     value: ClanTagOverride | null;
     previewName: string;
+    clanIconBlob?: Blob;
     busy: boolean;
+    onSelectFile(file: File): void;
+    onClearFile(): void;
     onChange(next: ClanTagOverride | null): void;
 }) {
     const ru = isRussianLocale();
     const [guildQuery, setGuildQuery] = useState("");
+    const [filePreviewUrl, setFilePreviewUrl] = useState<string>();
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    useLayoutEffect(() => {
+        if (!clanIconBlob) {
+            setFilePreviewUrl(undefined);
+            return;
+        }
+        const url = URL.createObjectURL(clanIconBlob);
+        setFilePreviewUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [clanIconBlob]);
 
     const current: ClanTagOverride = {
         enabled: Boolean(value?.enabled),
@@ -360,8 +397,8 @@ export function ClanTagEditor({
         update({ iconMode: mode, enabled: true });
     }
 
-    const previewTagText = clampClanTagText(current.tag) || "VOID";
-    const previewIcon = getClanTagPreviewIconSrc(current);
+    const previewTagText = clampClanTagText(current.tag);
+    const previewIcon = getClanTagPreviewIconSrc(current, filePreviewUrl, userId);
     const activeColorHex = sanitizeHexColor(current.iconColor, CLAN_PRESET_MAP.get(current.presetIcon || "crown")?.defaultColor ?? "#f5c542");
 
     return (
@@ -369,17 +406,20 @@ export function ClanTagEditor({
             <div className={cl("clanPreviewBanner")}>
                 <div className={cl("clanPreviewRow")}>
                     <Span size="md" weight="semibold">{previewName}</Span>
-                    <span className={cl("clanChip", !current.enabled && "clanChipMuted")}>
+                    <span className={cl("clanChip", (!current.enabled || !previewTagText) && "clanChipMuted")}>
                         {previewIcon && <img src={previewIcon} alt="" className={cl("clanChipIcon")} />}
-                        <span className={cl("clanChipText")}>{previewTagText}</span>
+                        <span className={cl("clanChipText")}>{previewTagText || "TAG"}</span>
                     </span>
                 </div>
-                {value && (
+                {(value || clanIconBlob) && (
                     <Button
                         variant="secondary"
                         size="small"
                         disabled={busy}
-                        onClick={() => onChange(null)}
+                        onClick={() => {
+                            onClearFile();
+                            onChange(null);
+                        }}
                     >
                         Reset
                     </Button>
@@ -441,6 +481,7 @@ export function ClanTagEditor({
                     {([
                         ["preset", ru ? "Встроенные иконки" : "Built-in Icons"],
                         ["url", ru ? "Ссылка (URL)" : "Custom URL"],
+                        ["file", ru ? "Файл с ПК" : "Upload File"],
                         ["guild", ru ? "Мои серверы" : "My Servers"],
                         ["none", ru ? "Без иконки" : "No Icon"]
                     ] as const).map(([mode, label]) => (
@@ -449,12 +490,32 @@ export function ClanTagEditor({
                             type="button"
                             disabled={busy}
                             className={cl("clanModeBtn", current.iconMode === mode && "clanModeBtnActive")}
-                            onClick={() => setMode(mode)}
+                            onClick={() => {
+                                setMode(mode);
+                                if (mode === "file" && !clanIconBlob) {
+                                    setTimeout(() => fileInputRef.current?.click(), 0);
+                                }
+                            }}
                         >
                             {label}
                         </button>
                     ))}
                 </div>
+
+                <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={({ currentTarget }) => {
+                        const file = currentTarget.files?.[0];
+                        currentTarget.value = "";
+                        if (file) {
+                            onSelectFile(file);
+                            update({ iconMode: "file", enabled: true });
+                        }
+                    }}
+                />
 
                 {current.iconMode === "preset" && (
                     <>
@@ -534,6 +595,43 @@ export function ClanTagEditor({
                             {ru
                                 ? "Вставьте прямую ссылку на мини-иконку (квадратное изображение .png, .webp, .gif или .svg)."
                                 : "Paste a direct URL to a square mini-icon (.png, .webp, .gif, or .svg)."}
+                        </Paragraph>
+                    </div>
+                )}
+
+                {current.iconMode === "file" && (
+                    <div className={cl("clanFileBox")}>
+                        <div className={cl("clanFileRow")}>
+                            {filePreviewUrl ? (
+                                <img src={filePreviewUrl} alt="Clan icon" className={cl("clanFilePreview")} />
+                            ) : (
+                                <div className={cl("clanFilePlaceholder")}>?</div>
+                            )}
+                            <Flex gap="8px" style={{ flexWrap: "wrap" }}>
+                                <Button
+                                    variant="primary"
+                                    size="small"
+                                    disabled={busy}
+                                    onClick={() => fileInputRef.current?.click()}
+                                >
+                                    {ru ? (filePreviewUrl ? "Выбрать другой файл" : "Загрузить файл с ПК") : (filePreviewUrl ? "Replace File" : "Choose Image File")}
+                                </Button>
+                                {filePreviewUrl && (
+                                    <Button
+                                        variant="secondary"
+                                        size="small"
+                                        disabled={busy}
+                                        onClick={onClearFile}
+                                    >
+                                        {ru ? "Удалить файл" : "Remove File"}
+                                    </Button>
+                                )}
+                            </Flex>
+                        </div>
+                        <Paragraph size="xs" className={cl("description")}>
+                            {ru
+                                ? "Любая картинка или GIF с компьютера (PNG, GIF, WebP, JPEG, SVG). Сохраняется в IndexedDB и работает после перезапуска Discord."
+                                : "Any local image or animated GIF (PNG, GIF, WebP, JPEG, SVG). Saved in IndexedDB and persists across Discord restarts."}
                         </Paragraph>
                     </div>
                 )}

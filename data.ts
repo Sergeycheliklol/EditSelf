@@ -140,7 +140,17 @@ export interface CustomActivityOverride {
     startTimestamp?: number;
 }
 
-export type ClanTagIconMode = "preset" | "url" | "guild" | "none";
+export const ORIG_PRIMARY_GUILD = Symbol("EditSelf.origPrimaryGuild");
+
+export function getOriginalPrimaryGuild(user: unknown): any {
+    if (!user || typeof user !== "object") return null;
+    if (ORIG_PRIMARY_GUILD in user) {
+        return (user as any)[ORIG_PRIMARY_GUILD] ?? null;
+    }
+    return (user as any).primaryGuild ?? null;
+}
+
+export type ClanTagIconMode = "preset" | "url" | "file" | "guild" | "none";
 
 export interface ClanTagOverride {
     enabled: boolean;
@@ -388,7 +398,7 @@ function normalizeActivity(raw: unknown): CustomActivityOverride | null {
     };
 }
 
-const validClanIconModes = new Set<string>(["preset", "url", "guild", "none"]);
+const validClanIconModes = new Set<string>(["preset", "url", "file", "guild", "none"]);
 
 function normalizeClanTag(raw: unknown): ClanTagOverride | null {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
