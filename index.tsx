@@ -48,7 +48,8 @@ import {
     getNitroSinceIso,
     mergeDirectoryBadges,
     mergeProfileBadges,
-    resolveDirectoryBadgeById
+    resolveDirectoryBadgeById,
+    setRawDirectoryBadgeReaders
 } from "./badges";
 import {
     BadgeDirectoryStore,
@@ -746,6 +747,7 @@ function patchStoreMethod<T extends object, K extends keyof T>(
 function restoreVoiceStores() {
     getOriginalParticipantsVersion = undefined;
     getOriginalVoiceStateVersion = undefined;
+    setRawDirectoryBadgeReaders(undefined, undefined);
     while (unpatchVoiceStores.length) {
         try {
             unpatchVoiceStores.pop()?.();
@@ -1118,7 +1120,7 @@ function applyRawUserProfile<T extends Record<string, any> | null | undefined>(
         if (customBadges) {
             if (!isGuildProfile) {
                 Object.defineProperty(next, "badges", {
-                    value: mergeProfileBadges(profile.badges, override.badges),
+                    value: mergeProfileBadges(profile.badges, override.badges, targetUserId),
                     configurable: true,
                     enumerable: true,
                     writable: true
@@ -1304,29 +1306,26 @@ function patchVoiceStores() {
         applyRawUserProfile(original(userId, guildId), userId, true)
     );
 
-    patchStoreMethod(BadgeDirectoryStore, "getBadges", original => userId =>
-        applyDirectoryBadgesForUser(userId, original(userId))
-    );
-    patchStoreMethod(BadgeDirectoryStore, "getBadgeById", original => (badgeId, userId) => {
-        const targetUserId = userId ?? UserStore?.getCurrentUser?.()?.id;
-        const res = original(badgeId, userId);
-        if (!isPluginEnabled("EditSelf") || !targetUserId) {
-            return res;
-        }
-        const { badges } = getUserOverride(targetUserId);
-        return resolveDirectoryBadgeById(badgeId, res, badges, targetUserId);
+    let rawDirGetBadges: ((userId?: string) => any[]) | undefined;
+    let rawDirGetBadgeById: ((badgeId: unknown, userId?: string) => any) | undefined;
+
+    patchStoreMethod(BadgeDirectoryStore, "getBadges", original => {
+        rawDirGetBadges = original;
+        return userId => applyDirectoryBadgesForUser(userId, original(userId));
     });
-    patchStoreMethod(BadgeDirectoryStore, "hasCatalogFor", original => userId => {
-        const res = original(userId);
-        if (res || !isPluginEnabled("EditSelf")) {
-            return res;
-        }
-        const targetUserId = userId ?? UserStore?.getCurrentUser?.()?.id;
-        if (targetUserId && hasCustomBadges(getUserOverride(targetUserId).badges)) {
-            return true;
-        }
-        return res;
+    patchStoreMethod(BadgeDirectoryStore, "getBadgeById", original => {
+        rawDirGetBadgeById = original;
+        return (badgeId, userId) => {
+            const targetUserId = userId ?? UserStore?.getCurrentUser?.()?.id;
+            const res = original(badgeId, userId);
+            if (!isPluginEnabled("EditSelf") || !targetUserId) {
+                return res;
+            }
+            const { badges } = getUserOverride(targetUserId);
+            return resolveDirectoryBadgeById(badgeId, res, badges, targetUserId);
+        };
     });
+    setRawDirectoryBadgeReaders(rawDirGetBadges, rawDirGetBadgeById);
 
     patchStoreMethod(PresenceStore, "getActivities", original => (userId, guildId) =>
         applyActivitiesForUser(userId, original(userId, guildId))
@@ -1881,7 +1880,7 @@ export default definePlugin({
                     const boostSince = getBoostSinceIso(badges);
                     nextUserProfile = {
                         ...nextUserProfile,
-                        badges: mergeProfileBadges(original._userProfile?.badges, badges),
+                        badges: mergeProfileBadges(original._userProfile?.badges, badges, original.userId),
                         ...(hasCustomNitro(badges) ? { premiumType: 2 } : {}),
                         ...(nitroSince ? { premiumSince: nitroSince } : {}),
                         ...(boostSince ? { premiumGuildSince: boostSince } : {})

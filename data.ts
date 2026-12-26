@@ -105,11 +105,20 @@ export interface ProfileThemeOverride {
     accentColor: number;
 }
 
+export interface CustomDirectoryBadgeMeta {
+    id: string;
+    directoryBadgeId: number | string;
+    name: string;
+    description: string;
+    iconSrc: string;
+}
+
 export interface BadgesOverride {
     selected: string[];
     boostLevel: number;
     nitroLevel?: number;
     hideOriginal?: boolean;
+    extraMeta?: Record<string, CustomDirectoryBadgeMeta>;
 }
 
 export type CustomActivityType = 0 | 1 | 2 | 3 | 5;
@@ -244,6 +253,30 @@ function normalizeBadges(raw: unknown): BadgesOverride | null {
         nitroLevel = 1;
     }
     const hideOriginal = Boolean(obj.hideOriginal);
+    let extraMeta: Record<string, CustomDirectoryBadgeMeta> | undefined;
+    if (obj.extraMeta && typeof obj.extraMeta === "object" && !Array.isArray(obj.extraMeta)) {
+        const cleanedMeta: Record<string, CustomDirectoryBadgeMeta> = {};
+        for (const [k, v] of Object.entries(obj.extraMeta)) {
+            if (
+                v && typeof v === "object"
+                && typeof v.id === "string"
+                && typeof v.name === "string"
+                && typeof v.iconSrc === "string"
+                && selected.includes(k)
+            ) {
+                cleanedMeta[k] = {
+                    id: v.id,
+                    directoryBadgeId: v.directoryBadgeId,
+                    name: v.name,
+                    description: typeof v.description === "string" ? v.description : v.name,
+                    iconSrc: v.iconSrc
+                };
+            }
+        }
+        if (Object.keys(cleanedMeta).length > 0) {
+            extraMeta = cleanedMeta;
+        }
+    }
     if (!selected.length && rawBoost === 0 && nitroLevel === 0 && !hideOriginal) {
         return null;
     }
@@ -251,7 +284,8 @@ function normalizeBadges(raw: unknown): BadgesOverride | null {
         selected,
         boostLevel: rawBoost,
         nitroLevel,
-        hideOriginal
+        hideOriginal,
+        ...(extraMeta ? { extraMeta } : {})
     };
 }
 
