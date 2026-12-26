@@ -25,6 +25,7 @@ import {
     ChannelRTCStore,
     ChannelStore,
     ContextMenuApi,
+    DraftStore,
     GuildMemberStore,
     IconUtils,
     Menu,
@@ -915,6 +916,136 @@ function attachPrimaryGuildGetter(user: any, initialValue?: any): void {
     }
 }
 
+const LOCAL_TYPING_TIMEOUT_MS = 6000;
+const LOCAL_TYPING_FADEOUT_MS = 220;
+
+const localTypingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const localTypingFadeTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const lastDraftByChannel = new Map<string, string>();
+const localTypingListeners = new Set<() => void>();
+let localTypingVersion = 0;
+
+function notifyLocalTypingChange() {
+    localTypingVersion++;
+    localTypingListeners.forEach(listener => listener());
+    try {
+        (TypingStore as any)?.emitChange?.();
+    } catch (error) {
+        logger.error("Could not emit TypingStore change", error);
+    }
+}
+
+function subscribeLocalTyping(listener: () => void) {
+    localTypingListeners.add(listener);
+    return () => {
+        localTypingListeners.delete(listener);
+    };
+}
+
+function getLocalTypingVersion() {
+    return localTypingVersion;
+}
+
+function clearLocalSelfTyping(channelId?: string, fadeOut = false) {
+    if (!channelId) {
+        let changed = false;
+        for (const timer of localTypingTimers.values()) {
+            clearTimeout(timer);
+            changed = true;
+        }
+        localTypingTimers.clear();
+        for (const timer of localTypingFadeTimers.values()) {
+            clearTimeout(timer);
+            changed = true;
+        }
+        localTypingFadeTimers.clear();
+        if (changed) {
+            notifyLocalTypingChange();
+        }
+        return;
+    }
+
+    const activeTimer = localTypingTimers.get(channelId);
+    if (activeTimer) {
+        clearTimeout(activeTimer);
+        localTypingTimers.delete(channelId);
+    }
+
+    const existingFade = localTypingFadeTimers.get(channelId);
+    if (existingFade) {
+        clearTimeout(existingFade);
+        localTypingFadeTimers.delete(channelId);
+    }
+
+    if (fadeOut && activeTimer) {
+        const fadeTimer = setTimeout(() => {
+            localTypingFadeTimers.delete(channelId);
+            notifyLocalTypingChange();
+        }, LOCAL_TYPING_FADEOUT_MS);
+        localTypingFadeTimers.set(channelId, fadeTimer);
+        notifyLocalTypingChange();
+    } else if (activeTimer || existingFade) {
+        notifyLocalTypingChange();
+    }
+}
+
+function markLocalSelfTyping(channelId?: string) {
+    if (!channelId || channelId === "131" || !isPluginEnabled("EditSelf")) {
+        return;
+    }
+    const currentId = UserStore?.getCurrentUser?.()?.id;
+    if (!currentId || !hasCustomTypingIndicator(getUserOverride(currentId).typingIndicator)) {
+        clearLocalSelfTyping(channelId, false);
+        return;
+    }
+
+    let changed = false;
+
+    // Clear timers on any other channels so switching never leaves a stale indicator behind.
+    for (const [otherId, timer] of localTypingTimers.entries()) {
+        if (otherId !== channelId) {
+            clearTimeout(timer);
+            localTypingTimers.delete(otherId);
+            changed = true;
+        }
+    }
+    for (const [otherId, timer] of localTypingFadeTimers.entries()) {
+        clearTimeout(timer);
+        localTypingFadeTimers.delete(otherId);
+        changed = true;
+    }
+
+    const prevTimer = localTypingTimers.get(channelId);
+    if (prevTimer) {
+        clearTimeout(prevTimer);
+    } else {
+        changed = true;
+    }
+
+    const nextTimer = setTimeout(() => {
+        clearLocalSelfTyping(channelId, true);
+    }, LOCAL_TYPING_TIMEOUT_MS);
+    localTypingTimers.set(channelId, nextTimer);
+
+    if (changed) {
+        notifyLocalTypingChange();
+    }
+}
+
+function isLocalSelfTypingActive(channelId?: string, userId?: string): boolean {
+    if (!isPluginEnabled("EditSelf") || !channelId || !userId) {
+        return false;
+    }
+    const currentId = UserStore?.getCurrentUser?.()?.id;
+    if (!currentId || userId !== currentId) {
+        return false;
+    }
+    if (!hasCustomTypingIndicator(getUserOverride(userId).typingIndicator)) {
+        return false;
+    }
+    return localTypingTimers.has(channelId) || localTypingFadeTimers.has(channelId);
+}
+
 const ChatTypingCustomImage = ErrorBoundary.wrap(function ChatTypingCustomImage({
     userId,
     localSlot,
@@ -1626,6 +1757,8 @@ export default definePlugin({
     },
 
     stop() {
+        clearLocalSelfTyping(undefined, false);
+        lastDraftByChannel.clear();
         stopShopIntegration();
         restoreVoiceStores();
         refreshDiscordUI();
@@ -1633,6 +1766,8 @@ export default definePlugin({
 
     flux: {
         CONNECTION_OPEN() {
+            clearLocalSelfTyping(undefined, false);
+            lastDraftByChannel.clear();
             void Promise.all([loadUserOverrides(), loadPresets(), loadImages()]).then(() => {
                 patchVoiceStores();
                 patchExistingUsersDisplayNameStyles();
@@ -1643,6 +1778,56 @@ export default definePlugin({
                 }
                 refreshDiscordUI();
             });
+        },
+        LOGOUT() {
+            clearLocalSelfTyping(undefined, false);
+            lastDraftByChannel.clear();
+        },
+        CHANNEL_SELECT({ channelId }: { channelId?: string | null; }) {
+            clearLocalSelfTyping(undefined, false);
+            if (channelId) {
+                try {
+                    const existingDraft = DraftStore?.getDraft?.(channelId, 0) ?? "";
+                    lastDraftByChannel.set(channelId, typeof existingDraft === "string" ? existingDraft : "");
+                } catch {
+                    lastDraftByChannel.set(channelId, "");
+                }
+            }
+        },
+        TYPING_START_LOCAL({ channelId }: { channelId?: string; }) {
+            markLocalSelfTyping(channelId);
+        },
+        TYPING_STOP_LOCAL({ channelId }: { channelId?: string; }) {
+            clearLocalSelfTyping(channelId, true);
+        },
+        DRAFT_CHANGE({ channelId, draft, draftType }: { channelId?: string; draft?: string; draftType?: number; }) {
+            if (!channelId || (draftType != null && draftType !== 0) || typeof draft !== "string") {
+                return;
+            }
+            const prev = lastDraftByChannel.get(channelId) ?? "";
+            lastDraftByChannel.set(channelId, draft);
+
+            if (draft.trim().length === 0) {
+                clearLocalSelfTyping(channelId, true);
+                return;
+            }
+            if (draft !== prev && !draft.startsWith("/")) {
+                markLocalSelfTyping(channelId);
+            }
+        },
+        DRAFT_CLEAR({ channelId, draftType }: { channelId?: string; draftType?: number; }) {
+            if (!channelId || (draftType != null && draftType !== 0)) {
+                return;
+            }
+            lastDraftByChannel.set(channelId, "");
+            clearLocalSelfTyping(channelId, false);
+        },
+        MESSAGE_CREATE({ channelId, message }: { channelId?: string; message?: { author?: { id?: string; }; }; }) {
+            const currentId = UserStore?.getCurrentUser?.()?.id;
+            if (channelId && currentId && message?.author?.id === currentId) {
+                lastDraftByChannel.set(channelId, "");
+                clearLocalSelfTyping(channelId, false);
+            }
         },
         CURRENT_USER_UPDATE() {
             patchExistingUsersDisplayNameStyles();
@@ -1755,6 +1940,7 @@ export default definePlugin({
         },
         {
             find: '"2026-12-custom-typing-indicator-desktop"',
+            all: true,
             noWarn: true,
             replacement: {
                 match: /DQ:function\((\i)\)\{return \i\.useConfig\(\{location:\1\}\)\.canView\},GZ:function\((\i)\)\{return \i\.useConfig\(\{location:\2\}\)\.canSet\}/,
@@ -1788,8 +1974,12 @@ export default definePlugin({
             noWarn: true,
             replacement: [
                 {
-                    match: /\.filter\((\i)=>\1!==(\i)\?\.id\)/,
-                    replace: ".filter($1=>$1!==$2?.id||$self.shouldShowSelfTyping($2?.id))"
+                    match: /(\i\(\)\(\i\)\.keys\(\)\.filter\(\i=>\i!==(\i)\?\.id\)\.reject\(.{0,180}?\.map\(\i=>(\i\.\i)\.getName\((\i)\.guild_id,\4\.id,\i\)\)\.value\(\))/,
+                    replace: "$self.appendLocalSelfTypingName($4,$2,$3,$1)"
+                },
+                {
+                    match: /className:(\i)\(\)\((\i\.\i),(\{"stop-animation":!\i,\[\i\.\i\]:\i\}),(\i)\),"data-mtctest-ignore":"true"/,
+                    replace: 'className:$1()($2,$3,$4,$self.getLocalTypingBarClass(arguments[0]?.channel?.id,arguments[0]?.typingUsers?.length)),"data-mtctest-ignore":"true"'
                 },
                 {
                     match: /1===(\i)\.length\?null!=(\i)\?(\i)\.intl\.format\(\(0,(\i)\.wS\)\(\2\.typingSuggestion\),\{name:(\i)\}\)/,
@@ -1813,8 +2003,8 @@ export default definePlugin({
             find: /Number\.MAX_SAFE_INTEGER.{0,220}getTypingUsers/,
             noWarn: true,
             replacement: {
-                match: /null!=(\i)&&\1\.id!==(\i)&&\((\i)\.A\.isBlockedOrIgnored\(\1\.id\)\|\|(\i)\.push\(\1\.id\)\)/,
-                replace: "null!=$1&&($1.id!==$2||$self.shouldShowSelfTyping($2))&&($3.A.isBlockedOrIgnored($1.id)||$4.push($1.id))"
+                match: /(let (\i)=\i\.default\.getCurrentUser\(\)\?\.id,\i=\i\.A\.getTypingUsers\((\i)\),(\i)=\[\];for\(let \i in \i\)\{if\(\4\.length>=(\i)\)break;.{0,120}?\})return \4/,
+                replace: "$1if($4.length<$5&&$self.isLocalSelfTyping($3,$2))$4.push($2);return $4"
             }
         },
         {
@@ -2046,11 +2236,40 @@ export default definePlugin({
         return user.id === UserStore?.getCurrentUser?.()?.id;
     },
 
-    shouldShowSelfTyping(userId?: string): boolean {
-        if (!isPluginEnabled("EditSelf") || !userId) {
-            return false;
+    isLocalSelfTyping(channelId?: string, userId?: string): boolean {
+        return isLocalSelfTypingActive(channelId, userId);
+    },
+
+    appendLocalSelfTypingName(
+        channel: Channel | undefined,
+        currentUser: User | undefined,
+        nameHelper: { getName(guildId?: string, channelId?: string, user?: User): string; } | undefined,
+        names: string[]
+    ): string[] {
+        if (!channel?.id || !currentUser?.id || !isLocalSelfTypingActive(channel.id, currentUser.id)) {
+            return names;
         }
-        return hasCustomTypingIndicator(getUserOverride(userId).typingIndicator);
+        const ownName = nameHelper?.getName?.(channel.guild_id, channel.id, currentUser)
+            || getName(currentUser.id)
+            || currentUser.globalName
+            || currentUser.username;
+        if (!ownName) {
+            return names;
+        }
+        return [...names, ownName];
+    },
+
+    getLocalTypingBarClass(channelId?: string, typingCount?: number): string | undefined {
+        if (!channelId) {
+            return undefined;
+        }
+        if (localTypingFadeTimers.has(channelId) && (typingCount == null || typingCount <= 1)) {
+            return "vc-editSelf-typingFading";
+        }
+        if (localTypingTimers.has(channelId)) {
+            return "vc-editSelf-typingActive";
+        }
+        return undefined;
     },
 
     useTypingSync() {
@@ -2059,6 +2278,7 @@ export default definePlugin({
         useLocalImage(currentId, "typing0");
         useLocalImage(currentId, "typing1");
         useLocalImage(currentId, "typing2");
+        React.useSyncExternalStore(subscribeLocalTyping, getLocalTypingVersion);
     },
 
     hasCustomTypingEmojis(config?: DiscordTypingIndicatorConfig | null): boolean {

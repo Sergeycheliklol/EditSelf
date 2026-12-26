@@ -2616,6 +2616,31 @@
     min-width: var(--custom-message-avatar-size, 40px);
 }
 
+.vc-editSelf-typingActive {
+    opacity: 1;
+    transform: translateY(0);
+    animation: vc-editSelf-typingFadeIn 0.16s ease-out;
+    transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.vc-editSelf-typingFading {
+    opacity: 0 !important;
+    transform: translateY(2px);
+    transition: opacity 0.22s ease, transform 0.22s ease;
+    pointer-events: none !important;
+}
+
+@keyframes vc-editSelf-typingFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(2px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
 /* Official Discord + EditSelf bonus typing emoji animation keyframes (preserve animation-delay stagger!) */
 .vc-editSelf-typingAnim-pulse {
     animation-name: vc-editSelf-ctiPulse !important;
