@@ -16,6 +16,7 @@ import {
     getEffectiveNitroLevel,
     hasCustomActivity,
     hasCustomBadges,
+    hasCustomClanTag,
     hasCustomProfileTheme,
     logger,
     OverrideFlags,
@@ -127,6 +128,7 @@ export function decodePresetCode(rawCode: string): UserOverride {
         profileTheme: rawData.profileTheme ?? null,
         badges: rawData.badges ?? null,
         activity: rawData.activity ?? null,
+        clanTag: rawData.clanTag ?? null,
         tag: typeof rawData.tag === "string" ? rawData.tag : "",
         flags: typeof rawData.flags === "number" && Number.isFinite(rawData.flags) ? rawData.flags : OverrideFlags.None
     };
@@ -136,6 +138,14 @@ export function decodePresetCode(rawCode: string): UserOverride {
             ...candidate.activity,
             largeImage: isSafeHttpUrl(candidate.activity.largeImage) ? candidate.activity.largeImage.trim() : "",
             streamUrl: isSafeHttpUrl(candidate.activity.streamUrl) ? candidate.activity.streamUrl!.trim() : undefined
+        };
+    }
+
+    if (candidate.clanTag) {
+        candidate.clanTag = {
+            ...candidate.clanTag,
+            iconUrl: isSafeHttpUrl(candidate.clanTag.iconUrl) ? candidate.clanTag.iconUrl!.trim() : undefined,
+            guildIconUrl: isSafeHttpUrl(candidate.clanTag.guildIconUrl) ? candidate.clanTag.guildIconUrl!.trim() : undefined
         };
     }
 
@@ -189,6 +199,9 @@ function summarizePreset(override: Partial<UserOverride>): string[] {
             + (getEffectiveNitroLevel(override.badges) > 0 ? 1 : 0)
             + ((override.badges?.voidLevel ?? 0) > 0 ? 1 : 0);
         tags.push(count > 0 ? `Badges (${count})` : "Badges (Hidden)");
+    }
+    if (hasCustomClanTag(override.clanTag)) {
+        tags.push(`Clan: ${override.clanTag!.tag}`);
     }
     if (hasCustomActivity(override.activity)) {
         tags.push(`RPC: ${override.activity?.name || "Activity"}`);

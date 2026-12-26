@@ -140,6 +140,20 @@ export interface CustomActivityOverride {
     startTimestamp?: number;
 }
 
+export type ClanTagIconMode = "preset" | "url" | "guild" | "none";
+
+export interface ClanTagOverride {
+    enabled: boolean;
+    tag: string;
+    iconMode: ClanTagIconMode;
+    presetIcon?: string;
+    iconColor?: string;
+    iconUrl?: string;
+    guildId?: string;
+    guildBadge?: string;
+    guildIconUrl?: string;
+}
+
 export interface UserOverride {
     username: string;
     usernameColor: string;
@@ -155,6 +169,7 @@ export interface UserOverride {
     profileTheme: ProfileThemeOverride | null;
     badges: BadgesOverride | null;
     activity: CustomActivityOverride | null;
+    clanTag: ClanTagOverride | null;
     tag: UserTag;
     flags: OverrideFlags;
 }
@@ -181,6 +196,7 @@ export const emptyOverride: UserOverride = Object.freeze({
     profileTheme: null,
     badges: null,
     activity: null,
+    clanTag: null,
     tag: "",
     flags: OverrideFlags.None,
 });
@@ -241,6 +257,10 @@ export function hasCustomProfileTheme(theme?: ProfileThemeOverride | null): bool
 
 export function hasCustomActivity(activity?: CustomActivityOverride | null): boolean {
     return Boolean(activity?.enabled);
+}
+
+export function hasCustomClanTag(clanTag?: ClanTagOverride | null): boolean {
+    return Boolean(clanTag?.enabled && typeof clanTag.tag === "string" && clanTag.tag.trim().length > 0);
 }
 
 const progressiveIdSet = new Set<string>(PROGRESSIVE_EARNABLE_IDS);
@@ -368,6 +388,44 @@ function normalizeActivity(raw: unknown): CustomActivityOverride | null {
     };
 }
 
+const validClanIconModes = new Set<string>(["preset", "url", "guild", "none"]);
+
+function normalizeClanTag(raw: unknown): ClanTagOverride | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return null;
+    }
+    const obj = raw as Partial<ClanTagOverride>;
+    const enabled = Boolean(obj.enabled);
+    const tag = typeof obj.tag === "string"
+        ? Array.from(obj.tag.replace(/[\r\n\t]+/g, "").trim()).slice(0, 4).join("")
+        : "";
+    const iconMode: ClanTagIconMode = typeof obj.iconMode === "string" && validClanIconModes.has(obj.iconMode)
+        ? (obj.iconMode as ClanTagIconMode)
+        : "preset";
+    const presetIcon = typeof obj.presetIcon === "string" && obj.presetIcon.trim() ? obj.presetIcon.trim() : "crown";
+    const iconColor = typeof obj.iconColor === "string" && obj.iconColor.trim() ? obj.iconColor.trim() : undefined;
+    const iconUrl = typeof obj.iconUrl === "string" && obj.iconUrl.trim() ? obj.iconUrl.trim() : undefined;
+    const guildId = typeof obj.guildId === "string" && obj.guildId.trim() ? obj.guildId.trim() : undefined;
+    const guildBadge = typeof obj.guildBadge === "string" && obj.guildBadge.trim() ? obj.guildBadge.trim() : undefined;
+    const guildIconUrl = typeof obj.guildIconUrl === "string" && obj.guildIconUrl.trim() ? obj.guildIconUrl.trim() : undefined;
+
+    if (!enabled && !tag) {
+        return null;
+    }
+
+    return {
+        enabled,
+        tag,
+        iconMode,
+        ...(presetIcon ? { presetIcon } : {}),
+        ...(iconColor ? { iconColor } : {}),
+        ...(iconUrl ? { iconUrl } : {}),
+        ...(guildId ? { guildId } : {}),
+        ...(guildBadge ? { guildBadge } : {}),
+        ...(guildIconUrl ? { guildIconUrl } : {})
+    };
+}
+
 export function sanitizeOverride(raw: Partial<UserOverride>): Partial<UserOverride> | null {
     const clean: Partial<UserOverride> = {
         ...raw,
@@ -381,7 +439,8 @@ export function sanitizeOverride(raw: Partial<UserOverride>): Partial<UserOverri
             : null,
         profileTheme: normalizeProfileTheme(raw.profileTheme),
         badges: normalizeBadges(raw.badges),
-        activity: normalizeActivity(raw.activity)
+        activity: normalizeActivity(raw.activity),
+        clanTag: normalizeClanTag(raw.clanTag)
     };
 
     const hasAnyValue = Object.entries(clean).some(([key, value]) => {

@@ -53,6 +53,11 @@ import {
     setRawDirectoryBadgeReaders
 } from "./badges";
 import {
+    buildDiscordPrimaryGuild,
+    isCustomClanGuildId,
+    resolveCustomClanBadgeUrl
+} from "./clanTag";
+import {
     BadgeDirectoryStore,
     CosmeticOverride,
     getDataVersion,
@@ -313,9 +318,11 @@ const CUSTOM_BANNER_SENTINEL = "a_editself_custom_banner";
 const ORIG_DISPLAY_NAME_STYLES = Symbol("EditSelf.origDisplayNameStyles");
 const ORIG_PUBLIC_FLAGS = Symbol("EditSelf.origPublicFlags");
 const ORIG_PREMIUM_TYPE = Symbol("EditSelf.origPremiumType");
+const ORIG_PRIMARY_GUILD = Symbol("EditSelf.origPrimaryGuild");
 const patchedDisplayNameUsers = new WeakSet<object>();
 const patchedPublicFlagsUsers = new WeakSet<object>();
 const patchedPremiumTypeUsers = new WeakSet<object>();
+const patchedPrimaryGuildUsers = new WeakSet<object>();
 
 const userDisplayNameFallbackCache = new WeakMap<object, {
     version: number;
@@ -843,12 +850,64 @@ function attachPremiumTypeGetter(user: any): void {
     }
 }
 
+function getUserPrimaryGuild(userId: string | undefined, fallback: any) {
+    if (!isPluginEnabled("EditSelf") || !userId) {
+        return fallback;
+    }
+    const custom = buildDiscordPrimaryGuild(getUserOverride(userId).clanTag);
+    return custom ?? fallback;
+}
+
+function attachPrimaryGuildGetter(user: any, initialValue?: any): void {
+    if (!user || typeof user !== "object") {
+        return;
+    }
+    if (patchedPrimaryGuildUsers.has(user)) {
+        if (arguments.length > 1) {
+            user[ORIG_PRIMARY_GUILD] = initialValue;
+        }
+        return;
+    }
+    const existing = Object.getOwnPropertyDescriptor(user, "primaryGuild");
+    if (existing?.get) {
+        patchedPrimaryGuildUsers.add(user);
+        if (arguments.length > 1) {
+            user[ORIG_PRIMARY_GUILD] = initialValue;
+        }
+        return;
+    }
+    const baseValue = arguments.length > 1 ? initialValue : user.primaryGuild;
+    try {
+        user[ORIG_PRIMARY_GUILD] = baseValue;
+        Object.defineProperty(user, "primaryGuild", {
+            configurable: true,
+            enumerable: true,
+            get() {
+                return getUserPrimaryGuild(this.id, this[ORIG_PRIMARY_GUILD]);
+            },
+            set(value) {
+                this[ORIG_PRIMARY_GUILD] = value;
+            }
+        });
+        patchedPrimaryGuildUsers.add(user);
+    } catch {
+        if (arguments.length > 1) {
+            try {
+                user.primaryGuild = initialValue;
+            } catch {
+                // Ignore if frozen.
+            }
+        }
+    }
+}
+
 function attachDisplayNameStylesGetter(user: any, initialValue?: any): boolean {
     if (!user || typeof user !== "object") {
         return false;
     }
     attachPublicFlagsGetter(user);
     attachPremiumTypeGetter(user);
+    attachPrimaryGuildGetter(user);
     if (patchedDisplayNameUsers.has(user)) {
         if (arguments.length > 1) {
             user[ORIG_DISPLAY_NAME_STYLES] = initialValue;
@@ -1576,6 +1635,11 @@ export default definePlugin({
                     match: /this\.displayNameStyles=(.{1,200}?)(?=,this\.|;|\})/,
                     replace: "$self.initDisplayNameStyles(this,$1)",
                     noWarn: true
+                },
+                {
+                    match: /this\.primaryGuild=(.{1,160}?)(?=,this\.|;|\})/,
+                    replace: "$self.initPrimaryGuild(this,$1)",
+                    noWarn: true
                 }
             ]
         },
@@ -1624,6 +1688,28 @@ export default definePlugin({
                 match: /(?<=function \i\(\i,(\i),\i\)\{)(?=.{0,420}getAssetImage: size must === \[)/,
                 replace: "const vcEditSelfImg=$self.resolveCustomActivityAsset($1);if(vcEditSelfImg)return vcEditSelfImg;"
             }
+        },
+        {
+            find: "/clan-badges/",
+            noWarn: true,
+            replacement: {
+                match: /(?<=function\((\i),(\i)\)\{)(?=.{0,260}\/clan-badges\/)/,
+                replace: "const vcEditSelfClan=$self.resolveCustomClanBadge($1,$2);if(vcEditSelfClan!==undefined)return vcEditSelfClan;"
+            }
+        },
+        {
+            find: /primaryGuild:\i,userId:\i,contextGuildId:/,
+            noWarn: true,
+            replacement: [
+                {
+                    match: /(?<=let\{primaryGuild:\i,userId:(\i),.{0,260}Component:\i=\i\}=\i,)/,
+                    replace: "_vcEditSelfClan=$self.useClanTag($1),"
+                },
+                {
+                    match: /(?<=\(0,\i\.\i\)\(\i,\i,\i\)&&null!=(\i)\?)(\i)(?=\?)/,
+                    replace: "($2||$self.isCustomClanGuild($1))"
+                }
+            ]
         },
         {
             find: /avatarOverride:\i\}=.{0,50}?shouldAnimate:/,
@@ -1733,6 +1819,22 @@ export default definePlugin({
 
     initDisplayNameStyles(user: any, originalValue: any) {
         attachDisplayNameStylesGetter(user, originalValue);
+    },
+
+    initPrimaryGuild(user: any, originalValue: any) {
+        attachPrimaryGuildGetter(user, originalValue);
+    },
+
+    resolveCustomClanBadge(guildId: unknown, badge: unknown) {
+        return resolveCustomClanBadgeUrl(guildId, badge);
+    },
+
+    isCustomClanGuild(guildId: unknown) {
+        return isCustomClanGuildId(guildId);
+    },
+
+    useClanTag(userId?: string) {
+        return useUserOverride(userId).clanTag;
     },
 
     getName,

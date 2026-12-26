@@ -141,6 +141,8 @@ const loadingFrames = new Map<string, Promise<void>>();
 let cachedProfileFrameRecordCtor: ProfileFrameRecordCtor | null | undefined;
 let cachedCatalog: CatalogItem[] | null = null;
 let loadingCatalog: Promise<CatalogItem[]> | undefined;
+let cachedEffectConfigs: Map<string, ProfileEffectConfig> | null = null;
+let loadingEffectConfigs: Promise<Map<string, ProfileEffectConfig>> | undefined;
 
 const SUPPORTED_TYPES = new Set<number>([
     CosmeticType.AvatarDecoration,
@@ -740,37 +742,85 @@ function resolvePreviewUrls(
 }
 
 async function fetchProfileEffectConfigs(): Promise<Map<string, ProfileEffectConfig>> {
-    const map = new Map<string, ProfileEffectConfig>();
-    try {
-        const res = await RestAPI.get({ url: "/user-profile-effects" });
-        const body = res?.body;
-        const configs: RawRecord[] = Array.isArray(body?.profile_effect_configs)
-            ? body.profile_effect_configs
-            : Array.isArray(body) ? body : [];
-
-        for (const raw of configs) {
-            const skuId = String(raw.sku_id ?? raw.skuId ?? "");
-            const id = typeof raw.id === "string" ? raw.id : undefined;
-            const animatedSrc = Array.isArray(raw.effects)
-                ? raw.effects.find((e: any) => typeof e?.src === "string")?.src
-                : undefined;
-
-            const cfg: ProfileEffectConfig = {
-                id,
-                skuId: skuId || undefined,
-                title: typeof raw.title === "string" ? raw.title : undefined,
-                thumbnailPreviewSrc: raw.thumbnailPreviewSrc ?? raw.thumbnail_preview_src,
-                staticFrameSrc: raw.staticFrameSrc ?? raw.static_frame_src,
-                reducedMotionSrc: raw.reducedMotionSrc ?? raw.reduced_motion_src,
-                animatedSrc
-            };
-            if (skuId) map.set(skuId, cfg);
-            if (id) map.set(id, cfg);
-        }
-    } catch (error) {
-        logger.warn("Could not load /user-profile-effects configs", error);
+    if (cachedEffectConfigs && cachedEffectConfigs.size > 0) {
+        return cachedEffectConfigs;
     }
-    return map;
+    if (loadingEffectConfigs) {
+        return loadingEffectConfigs;
+    }
+    loadingEffectConfigs = (async () => {
+        const map = new Map<string, ProfileEffectConfig>();
+        try {
+            const res = await RestAPI.get({ url: "/user-profile-effects" });
+            const body = res?.body;
+            const configs: RawRecord[] = Array.isArray(body?.profile_effect_configs)
+                ? body.profile_effect_configs
+                : Array.isArray(body) ? body : [];
+
+            for (const raw of configs) {
+                const skuId = String(raw.sku_id ?? raw.skuId ?? "");
+                const id = typeof raw.id === "string" ? raw.id : undefined;
+                const animatedSrc = Array.isArray(raw.effects)
+                    ? raw.effects.find((e: any) => typeof e?.src === "string")?.src
+                    : undefined;
+
+                const cfg: ProfileEffectConfig = {
+                    id,
+                    skuId: skuId || undefined,
+                    title: typeof raw.title === "string" ? raw.title : undefined,
+                    thumbnailPreviewSrc: raw.thumbnailPreviewSrc ?? raw.thumbnail_preview_src,
+                    staticFrameSrc: raw.staticFrameSrc ?? raw.static_frame_src,
+                    reducedMotionSrc: raw.reducedMotionSrc ?? raw.reduced_motion_src,
+                    animatedSrc
+                };
+                if (skuId) map.set(skuId, cfg);
+                if (id) map.set(id, cfg);
+            }
+        } catch (error) {
+            logger.warn("Could not load /user-profile-effects configs", error);
+        }
+        if (map.size > 0) {
+            cachedEffectConfigs = map;
+        }
+        return map;
+    })().finally(() => {
+        loadingEffectConfigs = undefined;
+    });
+    return loadingEffectConfigs;
+}
+
+export async function resolveProfileEffectPreviewUrl(
+    rawEffect: UserOverride["profileEffect"] | undefined
+): Promise<string | undefined> {
+    if (!rawEffect) return undefined;
+    const effect: CosmeticOverride = typeof rawEffect === "string" ? { skuId: rawEffect } : rawEffect;
+    if (effect.previewUrl && /^https?:\/\//i.test(effect.previewUrl)) {
+        return effect.previewUrl;
+    }
+    if (!effect.skuId) return undefined;
+
+    const configs = await fetchProfileEffectConfigs();
+    const cfg = configs.get(effect.skuId) ?? (effect.asset ? configs.get(effect.asset) : undefined);
+    if (cfg) {
+        return cfg.animatedSrc ?? cfg.thumbnailPreviewSrc ?? cfg.staticFrameSrc ?? cfg.reducedMotionSrc;
+    }
+    return undefined;
+}
+
+export function getNameplatePreviewUrl(rawNameplate: UserOverride["nameplate"] | undefined): {
+    staticUrl?: string;
+    videoUrl?: string;
+} {
+    if (!rawNameplate || typeof rawNameplate !== "object" || !rawNameplate.asset) {
+        return {};
+    }
+    const cdn = getCdnHost();
+    const asset = rawNameplate.asset.replace(/^\/+/, "");
+    const base = asset.endsWith("/") ? asset : `${asset}/`;
+    return {
+        staticUrl: `https://${cdn}/assets/collectibles/${base}static.png`,
+        videoUrl: `https://${cdn}/assets/collectibles/${base}asset.webm`
+    };
 }
 
 async function fetchRawCategories(): Promise<RawRecord[]> {

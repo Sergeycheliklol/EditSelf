@@ -14,9 +14,11 @@ import { ColorPicker, DisplayProfileUtils, IconUtils, loadUserSettingsModal, Mod
 
 import { ActivityEditor } from "./activityEditor";
 import { BadgesEditor } from "./badges";
+import { ClanTagEditor } from "./clanTag";
 import { CosmeticsEditor } from "./cosmetics";
 import { emptyOverride, getUserOverride, hasFlag, logger, OverrideFlags, ProfileThemeOverride, refreshDiscordUI, saveUserOverride, UserOverride, UserTag } from "./data";
 import { exportImages, getImages, ImageChanges, ImageKind, imageTypes, importImages, saveImageChanges, UserImages, validateImage } from "./images";
+import { LiveProfilePreview } from "./livePreview";
 import { PresetsEditor } from "./presets";
 import { TitleEditor } from "./titleEditor";
 
@@ -27,6 +29,7 @@ const tabs = [
     { id: "avatar", label: "Avatar" },
     { id: "banner", label: "Banner" },
     { id: "profile", label: "Profile" },
+    { id: "clan", label: "Clan Tag" },
     { id: "title", label: "Title" },
     { id: "badges", label: "Badges" },
     { id: "activity", label: "Activity" },
@@ -463,6 +466,15 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
             }
         }
 
+        if (next.clanTag && next.clanTag.iconMode === "url") {
+            const clanUrl = next.clanTag.iconUrl?.trim();
+            if (clanUrl && !/^https?:\/\//i.test(clanUrl)) {
+                setError({ tab: "clan", message: "Clan Tag icon URL must start with http:// or https://." });
+                setTab("clan");
+                return false;
+            }
+        }
+
         if (next.activity) {
             const largeImg = next.activity.largeImage.trim();
             if (largeImg && !/^https?:\/\//i.test(largeImg)) {
@@ -499,6 +511,8 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
         }
     }
 
+    const activeAvatarBlob = changes.avatar === null ? undefined : (changes.avatar ?? images.avatar);
+    const activeBannerBlob = changes.banner === null ? undefined : (changes.banner ?? images.banner);
     const activeAvatarPreview = override.avatarUrl.trim() || user.getAvatarURL();
 
     function renderTab() {
@@ -656,6 +670,17 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                         </section>
                     </>
                 );
+            case "clan":
+                return (
+                    <ErrorBoundary noop={false}>
+                        <ClanTagEditor
+                            value={override.clanTag}
+                            previewName={override.username.trim() || user.globalName || user.username}
+                            busy={busy}
+                            onChange={next => setField("clanTag", next)}
+                        />
+                    </ErrorBoundary>
+                );
             case "title":
                 return (
                     <ErrorBoundary noop={false}>
@@ -778,28 +803,39 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                 }
             ]}
         >
-            <div className={cl("modal")}>
-                {renderTab()}
-                {guildOption && (
-                    <>
-                        <Divider />
-                        <div className={cl("switches")}>
-                            <FormSwitch
-                                title={`Hide server ${guildOption[2]}`}
-                                disabled={disableGuildOptions}
-                                value={hasFlag(override.flags, guildOption[0])}
-                                onChange={value => toggleFlag(guildOption[0], value)}
-                            />
-                            <FormSwitch
-                                title={`Prefer server ${guildOption[2]} over the override`}
-                                disabled={disableGuildOptions || hasFlag(override.flags, guildOption[0])}
-                                value={hasFlag(override.flags, guildOption[1])}
-                                onChange={value => toggleFlag(guildOption[1], value)}
-                                hideBorder
-                            />
-                        </div>
-                    </>
-                )}
+            <div className={cl("editorLayout")}>
+                <div className={cl("editorMain", "modal")}>
+                    {renderTab()}
+                    {guildOption && (
+                        <>
+                            <Divider />
+                            <div className={cl("switches")}>
+                                <FormSwitch
+                                    title={`Hide server ${guildOption[2]}`}
+                                    disabled={disableGuildOptions}
+                                    value={hasFlag(override.flags, guildOption[0])}
+                                    onChange={value => toggleFlag(guildOption[0], value)}
+                                />
+                                <FormSwitch
+                                    title={`Prefer server ${guildOption[2]} over the override`}
+                                    disabled={disableGuildOptions || hasFlag(override.flags, guildOption[0])}
+                                    value={hasFlag(override.flags, guildOption[1])}
+                                    onChange={value => toggleFlag(guildOption[1], value)}
+                                    hideBorder
+                                />
+                            </div>
+                        </>
+                    )}
+                </div>
+
+                <ErrorBoundary noop={false}>
+                    <LiveProfilePreview
+                        user={user}
+                        override={override}
+                        avatarBlob={activeAvatarBlob}
+                        bannerBlob={activeBannerBlob}
+                    />
+                </ErrorBoundary>
             </div>
         </Modal>
     );
