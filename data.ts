@@ -10,7 +10,9 @@ import { definePluginSettings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
 import { AvatarDecorationData } from "@vencord/discord-types";
 import { filters, findStoreLazy, waitFor } from "@webpack";
-import { ChannelRTCStore, GuildMemberStore, IconUtils, React, UserProfileStore, UserStore, VoiceStateStore } from "@webpack/common";
+import { ChannelRTCStore, EmojiStore, GuildMemberStore, IconUtils, React, TypingStore, UserProfileStore, UserStore, VoiceStateStore } from "@webpack/common";
+
+export { EmojiStore, TypingStore };
 
 const CollectiblesCategoryStore = findStoreLazy("CollectiblesCategoryStore");
 export let SortedVoiceStateStore: any = findStoreLazy("SortedVoiceStateStore");
@@ -164,6 +166,20 @@ export interface ClanTagOverride {
     guildIconUrl?: string;
 }
 
+export interface TypingEmojiSlot {
+    id?: string;
+    name: string;
+    animated?: boolean;
+}
+
+export interface TypingIndicatorOverride {
+    enabled: boolean;
+    emojis: [TypingEmojiSlot | null, TypingEmojiSlot | null, TypingEmojiSlot | null];
+    animation: number;
+    suggestion: number;
+    customText: string;
+}
+
 export interface UserOverride {
     username: string;
     usernameColor: string;
@@ -180,6 +196,7 @@ export interface UserOverride {
     badges: BadgesOverride | null;
     activity: CustomActivityOverride | null;
     clanTag: ClanTagOverride | null;
+    typingIndicator: TypingIndicatorOverride | null;
     tag: UserTag;
     flags: OverrideFlags;
 }
@@ -207,6 +224,7 @@ export const emptyOverride: UserOverride = Object.freeze({
     badges: null,
     activity: null,
     clanTag: null,
+    typingIndicator: null,
     tag: "",
     flags: OverrideFlags.None,
 });
@@ -271,6 +289,10 @@ export function hasCustomActivity(activity?: CustomActivityOverride | null): boo
 
 export function hasCustomClanTag(clanTag?: ClanTagOverride | null): boolean {
     return Boolean(clanTag?.enabled && typeof clanTag.tag === "string" && clanTag.tag.trim().length > 0);
+}
+
+export function hasCustomTypingIndicator(typing?: TypingIndicatorOverride | null): boolean {
+    return Boolean(typing?.enabled);
 }
 
 const progressiveIdSet = new Set<string>(PROGRESSIVE_EARNABLE_IDS);
@@ -436,6 +458,63 @@ function normalizeClanTag(raw: unknown): ClanTagOverride | null {
     };
 }
 
+const validTypingAnimations = new Set<number>([0, 1, 2, 3, 101, 102, 103]);
+
+function normalizeTypingEmojiSlot(raw: unknown): TypingEmojiSlot | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return null;
+    }
+    const obj = raw as Partial<TypingEmojiSlot>;
+    const id = typeof obj.id === "string" && /^\d{15,22}$/.test(obj.id.trim()) ? obj.id.trim() : undefined;
+    const name = typeof obj.name === "string" ? obj.name.trim() : "";
+    if (!id && !name) {
+        return null;
+    }
+    return {
+        ...(id ? { id } : {}),
+        name: id ? (name || "emoji") : Array.from(name).slice(0, 8).join(""),
+        ...(obj.animated ? { animated: true } : {})
+    };
+}
+
+export function normalizeTypingIndicator(raw: unknown): TypingIndicatorOverride | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return null;
+    }
+    const obj = raw as Partial<TypingIndicatorOverride>;
+    const enabled = Boolean(obj.enabled);
+    const rawEmojis = Array.isArray(obj.emojis) ? obj.emojis : [];
+    const emojis: [TypingEmojiSlot | null, TypingEmojiSlot | null, TypingEmojiSlot | null] = [
+        normalizeTypingEmojiSlot(rawEmojis[0]),
+        normalizeTypingEmojiSlot(rawEmojis[1]),
+        normalizeTypingEmojiSlot(rawEmojis[2])
+    ];
+    const animNum = Number(obj.animation);
+    const animation = Number.isFinite(animNum) && validTypingAnimations.has(Math.floor(animNum))
+        ? Math.floor(animNum)
+        : 0;
+    const sugNum = Number(obj.suggestion);
+    const suggestion = Number.isFinite(sugNum) && sugNum >= 0 && sugNum <= 12
+        ? Math.floor(sugNum)
+        : 0;
+    const customText = typeof obj.customText === "string"
+        ? obj.customText.replace(/[\r\n\t]+/g, " ").trim().slice(0, 80)
+        : "";
+
+    const hasAnyEmoji = emojis.some(Boolean);
+    if (!enabled && !hasAnyEmoji && animation === 0 && suggestion === 0 && !customText) {
+        return null;
+    }
+
+    return {
+        enabled,
+        emojis,
+        animation,
+        suggestion,
+        customText
+    };
+}
+
 export function sanitizeOverride(raw: Partial<UserOverride>): Partial<UserOverride> | null {
     const clean: Partial<UserOverride> = {
         ...raw,
@@ -450,7 +529,8 @@ export function sanitizeOverride(raw: Partial<UserOverride>): Partial<UserOverri
         profileTheme: normalizeProfileTheme(raw.profileTheme),
         badges: normalizeBadges(raw.badges),
         activity: normalizeActivity(raw.activity),
-        clanTag: normalizeClanTag(raw.clanTag)
+        clanTag: normalizeClanTag(raw.clanTag),
+        typingIndicator: normalizeTypingIndicator(raw.typingIndicator)
     };
 
     const hasAnyValue = Object.entries(clean).some(([key, value]) => {
@@ -559,7 +639,8 @@ export function refreshDiscordUI() {
         CollectiblesCategoryStore,
         BadgeDirectoryStore,
         PresenceStore,
-        SelfPresenceStore
+        SelfPresenceStore,
+        TypingStore
     ];
 
     for (const store of stores) {

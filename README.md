@@ -11,8 +11,16 @@
 ## Возможности
 
 - **Закреплённый живой предпросмотр профиля (`Live Mini-Profile Preview`):**
-  - Широкое двухколоночное окно настроек: слева — все вкладки редактора, справа — закреплённая мини-карточка профиля и сниппет сообщения в чате;
-  - В реальном времени (без закрытия окна) отображает: баннер, аватар с украшением, рамку профиля (`Profile Frame`), эффект профиля (`Profile Effect`), кастомный ник со стилем (`Font + Effect + цвета`), клан-тег, все включённые значки (`Badges`), градиент темы профиля (`Theme Colors`), табличку (`Nameplate`) и статус активности (`Activity`).
+  - Широкое двухколоночное окно настроек: слева — все 10 вкладок редактора в одну строку, справа — закреплённая мини-карточка профиля и сниппет сообщения в чате (включая живой предпросмотр кастомного индикатора набора текста);
+  - В реальном времени (без закрытия окна) отображает: баннер, аватар с украшением, рамку профиля (`Profile Frame`), эффект профиля (`Profile Effect`), кастомный ник со стилем (`Font + Effect + цвета`), клан-тег, все включённые значки (`Badges`), градиент темы профиля (`Theme Colors`), табличку (`Nameplate`), статус активности (`Activity`) и индикатор набора текста (`Typing`).
+- **Конструктор кастомного индикатора набора текста (`Typing` — Custom Typing Indicator BETA):**
+  - Полная локальная поддержка новой бета-функции Discord «Индикатор набора текста» без подписки Nitro;
+  - **3 слота для эмодзи** вместо стандартных трёх точек (поддержка любых стандартных Unicode-эмодзи, вставки своего эмодзи и кастомных анимированных/статичных эмодзи со всех ваших серверов через `EmojiStore`);
+  - **Выбор анимации движения эмодзи** с живым предпросмотром прямо в окне настроек: официальные анимации Discord (**Пусто**, **Пульсация**, **Кольцо**, **Волна**) + бонусные локальные анимации EditSelf (**Прыжок**, **Вращение**, **Покачивание**);
+  - **Текст при вводе:** все 13 официальных фраз Discord (*печатает...*, *думает...*, *болтает без умолку...*, *мяукает...*, *мурлычет...*, *лает...*, *щебечет...*, *жмёт случайные клавиши...* и др.) + **поле для произвольного текста** (можно написать любую фразу после ника, например *колдует...*, *сочиняет шедевр...*);
+  - **Реальный индикатор в чате и ЛС:** патчит `TypingStore`, `User.typingIndicatorStyle`, `TypingUsers` и `CustomTypingIndicatorRow` — когда вы начинаете печатать в любом канале или ЛС, отображаются ваши 3 эмодзи с анимацией и ваш кастомный текст;
+  - **Локальная разблокировка нативного меню Discord «Индикатор набора текста БЕТА»:** патчит эксперименты `2026-12-custom-typing-indicator-desktop` и `2026-11-cti-new-presets` и проверку перка `CUSTOM_TYPING_INDICATOR`, убирая требование Nitro в **Настройки → Внешний вид → Индикатор набора текста** и синхронизируя изменения с EditSelf локально без ошибок API;
+  - Сохраняется в `DataStore` и переносится в пресетах (`ES1:...`).
 - **Конструктор кастомных клан-тегов (`Clan Tag`):**
   - Создание собственного клан-тега (до 4 символов: `BOSS`, `DEV`, `LOVE`, `VOID` и любые другие);
   - 4 источника иконки плашки: встроенный набор из 18 мини-иконок (короны, молнии, звёзды, череп, сердце, мечи, огонь, алмаз, щит, бездна, код и др.) с выбором цвета, **загрузка файла с ПК (`Файл с ПК`)** с сохранением в IndexedDB (`VencordEditSelf`), вставка прямой URL-ссылки на картинку или выбор любого из ваших серверов (`GuildStore`);
@@ -112,7 +120,13 @@ All changes are **client-side (local only)** and persist across Discord restarts
 
 ### Features
 
-- **Pinned Live Mini-Profile Preview:** Wide two-column settings modal with a sticky real-time profile card & chat snippet preview on the right showing banner, avatar + decoration, Profile Frame, Profile Effect, styled Display Name, Clan Tag, all enabled Badges, Profile Theme gradient, Nameplate, and live Activity timer as you edit.
+- **Pinned Live Mini-Profile Preview:** Wide two-column settings modal (all 10 tabs in a single row) with a sticky real-time profile card & chat snippet preview on the right showing banner, avatar + decoration, Profile Frame, Profile Effect, styled Display Name, Clan Tag, all enabled Badges, Profile Theme gradient, Nameplate, live Activity timer, and Custom Typing Indicator bar as you edit.
+- **Custom Typing Indicator Creator (`Typing` — Discord Beta Feature Unlocked):**
+  - Full client-side constructor for Discord's new Beta **Custom Typing Indicator** without requiring Nitro;
+  - **3 emoji slots** replacing the default 3 dots (supports curated standard Unicode emojis, pasting any custom emoji, and searchable custom static/animated server emojis from `EmojiStore`);
+  - **Emoji motion animations** with live animated preview: all official Discord animations (**None**, **Pulse**, **Ring**, **Wave**) plus bonus local EditSelf animations (**Bounce**, **Spin**, **Wobble**);
+  - **Typing text:** all 13 official Discord typing phrases (*is typing...*, *is thinking...*, *is yapping...*, *is meowing...*, *is purring...*, *is keysmashing...*, etc.) **plus an arbitrary custom text field** so any phrase can appear after your nickname;
+  - **Live in chat & DMs + native Beta Settings unlock:** patches `TypingStore`, `User.typingIndicatorStyle`, `TypingUsers`, experiments `2026-12-custom-typing-indicator-desktop` & `2026-11-cti-new-presets`, and the `CUSTOM_TYPING_INDICATOR` perk gate so your animated custom typing indicator renders whenever you type in any channel/DM AND Discord's native **User Settings → Appearance → Typing Indicator BETA** menu unlocks locally and syncs directly to EditSelf without Nitro API errors. Persists in `DataStore` and exports/imports in `ES1:...` presets.
 - **Custom Clan Tag Creator (`Clan Tag`):** Design your own up-to-4-character guild/clan tag (`BOSS`, `DEV`, `LOVE`, `VOID`, etc.) with 18 built-in tintable mini-icons, **local PC file upload** (PNG/GIF/WebP/SVG stored in IndexedDB), direct image URL, or 1-click copy from your own Discord servers (`GuildStore`). Patches `User.primaryGuild` and `/clan-badges/` so your custom Clan Tag renders inline next to your name in chat, member list, and profile card, persists in `DataStore`, and exports/imports with presets (`ES1:...`).
 - **Edit your own profile directly:** Right-click your bottom-left account panel → **Edit Self**, right-click yourself in chat/member list → **Edit User**, right-click your avatar in **User Settings → Profiles**, or use **Edit My Profile** in plugin settings.
 - **Display Name & Colour (`Display Name`):** Custom display name, username colour, role colour override, and server nickname controls.

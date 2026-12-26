@@ -19,7 +19,7 @@
     display: flex !important;
     flex-wrap: nowrap !important;
     align-items: center;
-    gap: 14px;
+    gap: 11px;
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
@@ -32,7 +32,7 @@
     margin-right: 0 !important;
     margin-inline-end: 0 !important;
     padding: 0 2px 9px !important;
-    font-size: 13px;
+    font-size: 12.5px;
     color: var(--interactive-normal, #b5bac1);
     white-space: nowrap;
     flex-shrink: 0;
@@ -1164,7 +1164,7 @@
 /* ===== Two-Column Modal Layout & Live Mini-Profile Preview ===== */
 
 .vc-editSelf-modalRoot {
-    width: 860px !important;
+    width: 890px !important;
     max-width: 92vw !important;
     min-width: 0 !important;
     margin: 0 auto !important;
@@ -2111,4 +2111,553 @@
     color: var(--text-subtle);
     font-weight: 700;
     flex-shrink: 0;
+}
+
+
+/* ===== Custom Typing Indicator Tab, Preview & Chat Animations ===== */
+
+.vc-editSelf-typingEditor {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.vc-editSelf-typingPreviewShell {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm, 8px);
+    border: 1px solid var(--border-subtle);
+    background: var(--background-tertiary, #1e1f22);
+}
+
+.vc-editSelf-typingPreviewTop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.vc-editSelf-typingBetaPill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--brand-500, #5865f2);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.5;
+}
+
+.vc-editSelf-typingChatMock {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--background-primary, #313338);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.vc-editSelf-typingMockIndicatorRow {
+    min-height: 20px;
+    display: flex;
+    align-items: center;
+}
+
+.vc-editSelf-typingMockInputBox {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: var(--channeltextarea-background, #383a40);
+    color: var(--text-muted, #949ba4);
+    font-size: 13px;
+    user-select: none;
+}
+
+.vc-editSelf-typingMockPlus {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--interactive-normal, #b5bac1);
+    color: var(--channeltextarea-background, #383a40);
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.vc-editSelf-typingMockPlaceholder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-editSelf-typingPreviewLine {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--text-subtle, #b5bac1);
+    font-size: 12.5px;
+    line-height: 16px;
+}
+
+.vc-editSelf-typingPreviewLineCompact {
+    font-size: 11.5px;
+}
+
+.vc-editSelf-typingPreviewMuted {
+    opacity: 0.6;
+}
+
+.vc-editSelf-liveChatTypingRow {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.vc-editSelf-typingEmojiRow {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+}
+
+.vc-editSelf-typingEmojiItem {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.vc-editSelf-typingEmojiGlyph {
+    display: block;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.vc-editSelf-typingDefaultDots {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+    padding: 0 2px;
+}
+
+.vc-editSelf-typingDefaultDot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-normal, #f2f3f5);
+    animation: vc-editSelf-dotPulse 1.2s ease-in-out infinite;
+}
+
+.vc-editSelf-typingDefaultDot:nth-child(2) {
+    animation-delay: 0.2s;
+}
+
+.vc-editSelf-typingDefaultDot:nth-child(3) {
+    animation-delay: 0.4s;
+}
+
+.vc-editSelf-typingPreviewSentence {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vc-editSelf-typingPreviewName {
+    color: var(--text-normal, #f2f3f5);
+    font-weight: 700;
+}
+
+.vc-editSelf-typingSlotsRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.vc-editSelf-typingSlotWrap {
+    position: relative;
+    display: inline-flex;
+}
+
+.vc-editSelf-typingSlotBtn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 62px;
+    height: 62px;
+    padding: 4px;
+    border-radius: 10px;
+    border: 2px solid var(--background-modifier-accent, #3f4147);
+    background: var(--background-secondary, #2b2d31);
+    color: var(--interactive-normal, #b5bac1);
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: border-color 0.14s ease, background-color 0.14s ease, color 0.12s ease, transform 0.12s ease;
+}
+
+.vc-editSelf-typingSlotBtn:hover:not(:disabled) {
+    border-color: var(--brand-500, #5865f2);
+    background: var(--background-modifier-hover, #35373c);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.vc-editSelf-typingSlotBtnActive {
+    border-color: var(--brand-500, #5865f2);
+    background: rgba(88, 101, 242, 0.22);
+    box-shadow: 0 0 0 1px rgba(88, 101, 242, 0.5);
+    color: #ffffff;
+}
+
+.vc-editSelf-typingSlotGraphic {
+    display: block;
+    object-fit: contain;
+}
+
+.vc-editSelf-typingSlotEmpty {
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1;
+    opacity: 0.7;
+}
+
+.vc-editSelf-typingSlotIndex {
+    font-size: 10px;
+    font-weight: 700;
+    opacity: 0.75;
+    line-height: 1;
+}
+
+.vc-editSelf-typingSlotClear {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: var(--background-floating, #111214);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+}
+
+.vc-editSelf-typingSlotClear:hover:not(:disabled) {
+    background: var(--status-danger, #da373c);
+}
+
+.vc-editSelf-typingPickerPanel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm, 8px);
+    border: 1px solid var(--border-subtle);
+    background: var(--background-tertiary, #1e1f22);
+}
+
+.vc-editSelf-typingPickerTabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vc-editSelf-typingEmojiGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+    gap: 5px;
+    max-height: 168px;
+    overflow-y: auto;
+    padding-right: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.vc-editSelf-typingEmojiGrid::-webkit-scrollbar {
+    width: 6px;
+}
+
+.vc-editSelf-typingEmojiGrid::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.22);
+    border-radius: 999px;
+}
+
+.vc-editSelf-typingEmojiPickBtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    padding: 0;
+    border-radius: 7px;
+    border: 1px solid var(--background-modifier-accent, #3f4147);
+    background: var(--background-secondary, #2b2d31);
+    color: #ffffff;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.1s ease;
+}
+
+.vc-editSelf-typingEmojiPickBtn:hover:not(:disabled) {
+    border-color: var(--brand-500, #5865f2);
+    background: var(--background-modifier-hover, #35373c);
+    transform: scale(1.08);
+}
+
+.vc-editSelf-typingEmojiPickBtnActive {
+    border-color: var(--status-positive, #23a55a);
+    background: rgba(35, 165, 90, 0.22);
+    box-shadow: inset 0 0 0 1px var(--status-positive, #23a55a);
+}
+
+.vc-editSelf-typingAnimGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 8px;
+}
+
+.vc-editSelf-typingAnimCard {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 66px;
+    padding: 8px 6px;
+    border-radius: 8px;
+    border: 1px solid var(--background-modifier-accent, #3f4147);
+    background: var(--background-secondary, #2b2d31);
+    color: var(--interactive-normal, #b5bac1);
+    cursor: pointer;
+    transition: border-color 0.14s ease, background-color 0.14s ease, color 0.12s ease, transform 0.12s ease;
+}
+
+.vc-editSelf-typingAnimCard:hover:not(:disabled) {
+    border-color: var(--brand-500, #5865f2);
+    background: var(--background-modifier-hover, #35373c);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.vc-editSelf-typingAnimCardSelected {
+    border-color: var(--brand-500, #5865f2);
+    background: rgba(88, 101, 242, 0.22);
+    box-shadow: inset 0 0 0 1px var(--brand-500, #5865f2);
+    color: #ffffff;
+}
+
+.vc-editSelf-typingAnimDemo {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+}
+
+.vc-editSelf-typingAnimLabel {
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.vc-editSelf-typingBonusTag {
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(88, 101, 242, 0.28);
+    color: #dee0fc;
+    line-height: 1.3;
+}
+
+.vc-editSelf-typingPhraseGrid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.vc-editSelf-typingPhraseChip {
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--background-modifier-accent, #3f4147);
+    background: var(--background-secondary, #2b2d31);
+    color: var(--interactive-normal, #b5bac1);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.vc-editSelf-typingPhraseChip:hover:not(:disabled) {
+    border-color: var(--brand-500, #5865f2);
+    background: var(--background-modifier-hover, #35373c);
+    color: #ffffff;
+}
+
+.vc-editSelf-typingPhraseChipSelected {
+    border-color: var(--status-positive, #23a55a);
+    background: rgba(35, 165, 90, 0.2);
+    box-shadow: inset 0 0 0 1px var(--status-positive, #23a55a);
+    color: #ffffff;
+}
+
+.vc-editSelf-typingCustomPhraseBox {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 4px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm, 8px);
+    border: 1px solid var(--border-subtle);
+    background: var(--background-tertiary, #1e1f22);
+}
+
+/* Official Discord + EditSelf bonus typing emoji animation keyframes (preserve animation-delay stagger!) */
+.vc-editSelf-typingAnim-pulse {
+    animation-name: vc-editSelf-ctiPulse;
+    animation-duration: 1.28s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+
+.vc-editSelf-typingAnim-ring {
+    animation-name: vc-editSelf-ctiRing;
+    animation-duration: 1.6s;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+.vc-editSelf-typingAnim-wave {
+    animation-name: vc-editSelf-ctiWave;
+    animation-duration: 1.28s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+
+.vc-editSelf-typingAnim-bounce {
+    animation-name: vc-editSelf-ctiBounce;
+    animation-duration: 1.15s;
+    animation-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1);
+    animation-iteration-count: infinite;
+}
+
+.vc-editSelf-typingAnim-spin {
+    animation-name: vc-editSelf-ctiSpin;
+    animation-duration: 1.4s;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+}
+
+.vc-editSelf-typingAnim-wobble {
+    animation-name: vc-editSelf-ctiWobble;
+    animation-duration: 1.2s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+}
+
+.stop-animation .vc-editSelf-typingAnim-pulse,
+.stop-animation .vc-editSelf-typingAnim-ring,
+.stop-animation .vc-editSelf-typingAnim-wave,
+.stop-animation .vc-editSelf-typingAnim-bounce,
+.stop-animation .vc-editSelf-typingAnim-spin,
+.stop-animation .vc-editSelf-typingAnim-wobble {
+    animation: none;
+}
+
+@keyframes vc-editSelf-dotPulse {
+    0%, 50%, 100% {
+        opacity: 0.35;
+        transform: scale(0.82);
+    }
+    25% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes vc-editSelf-ctiPulse {
+    0%, 50%, 100% {
+        transform: scale(1);
+    }
+    25% {
+        transform: scale(1.18);
+    }
+}
+
+@keyframes vc-editSelf-ctiRing {
+    0% {
+        transform: translateY(-2px) rotate(0deg) translateY(2px) rotate(0deg);
+    }
+    100% {
+        transform: translateY(-2px) rotate(1turn) translateY(2px) rotate(-1turn);
+    }
+}
+
+@keyframes vc-editSelf-ctiWave {
+    0%, 50%, 100% {
+        transform: translateY(0);
+    }
+    25% {
+        transform: translateY(-3px);
+    }
+}
+
+@keyframes vc-editSelf-ctiBounce {
+    0%, 60%, 100% {
+        transform: translateY(0) scale(1);
+    }
+    25% {
+        transform: translateY(-5px) scale(1.08);
+    }
+    45% {
+        transform: translateY(1px) scale(0.94);
+    }
+}
+
+@keyframes vc-editSelf-ctiSpin {
+    0% {
+        transform: rotate(0deg);
+    }
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes vc-editSelf-ctiWobble {
+    0%, 100% {
+        transform: rotate(0deg);
+    }
+    20% {
+        transform: rotate(-16deg);
+    }
+    45% {
+        transform: rotate(16deg);
+    }
+    70% {
+        transform: rotate(-8deg);
+    }
 }

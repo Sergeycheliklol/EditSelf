@@ -20,6 +20,7 @@ import {
     hasCustomActivity,
     hasCustomClanTag,
     hasCustomProfileTheme,
+    hasCustomTypingIndicator,
     hasFlag,
     OverrideFlags,
     ProfileFrameConfig,
@@ -35,6 +36,7 @@ import {
     toNativeProfileFrameRecord
 } from "./shop";
 import { InteractiveStyledName } from "./titleEditor";
+import { TypingIndicatorPreviewBar } from "./typingEditor";
 
 const cl = classNameFactory("vc-editSelf-");
 
@@ -472,6 +474,15 @@ export function LiveProfilePreview({
                         </span>
                     </div>
                 </div>
+                {hasCustomTypingIndicator(override.typingIndicator) && (
+                    <div className={cl("liveChatTypingRow")}>
+                        <TypingIndicatorPreviewBar
+                            displayName={displayName}
+                            typing={override.typingIndicator}
+                            compact
+                        />
+                    </div>
+                )}
             </div>
         </aside>
     );

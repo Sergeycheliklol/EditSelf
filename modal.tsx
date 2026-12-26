@@ -47,6 +47,7 @@ import { exportImages, getImages, ImageChanges, ImageKind, imageTypes, importIma
 import { LiveProfilePreview } from "./livePreview";
 import { PresetsEditor } from "./presets";
 import { TitleEditor } from "./titleEditor";
+import { TypingEditor } from "./typingEditor";
 
 const cl = classNameFactory("vc-editSelf-");
 
@@ -59,6 +60,7 @@ const tabs = [
     { id: "title", label: "Title" },
     { id: "badges", label: "Badges" },
     { id: "activity", label: "Activity" },
+    { id: "typing", label: "Typing" },
     { id: "presets", label: "Presets" },
 ] as const;
 
@@ -749,6 +751,17 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                             value={override.activity}
                             busy={busy}
                             onChange={next => setField("activity", next)}
+                        />
+                    </ErrorBoundary>
+                );
+            case "typing":
+                return (
+                    <ErrorBoundary noop={false}>
+                        <TypingEditor
+                            value={override.typingIndicator}
+                            previewName={override.username.trim() || user.globalName || user.username}
+                            busy={busy}
+                            onChange={next => setField("typingIndicator", next)}
                         />
                     </ErrorBoundary>
                 );

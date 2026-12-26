@@ -60,6 +60,7 @@ import {
 import {
     BadgeDirectoryStore,
     CosmeticOverride,
+    emptyOverride,
     getDataVersion,
     getDecorationData,
     getDecorationUrl,
@@ -71,6 +72,7 @@ import {
     hasCustomClanTag,
     hasCustomNitro,
     hasCustomProfileTheme,
+    hasCustomTypingIndicator,
     hasFlag,
     loadPresets,
     loadUserOverrides,
@@ -79,11 +81,13 @@ import {
     OverrideFlags,
     PresenceStore,
     refreshDiscordUI,
+    saveUserOverride,
     SelfPresenceStore,
     settings,
     SortedVoiceStateStore,
     SpeakingStore,
     toDiscordDisplayNameStyles,
+    TypingStore,
     UserOverride,
     UserTag,
     useUserOverride
@@ -98,6 +102,12 @@ import {
 } from "./shop";
 import { startShopIntegration, stopShopIntegration } from "./shopIntegration";
 import { InteractiveStyledName } from "./titleEditor";
+import {
+    buildDiscordTypingConfig,
+    DiscordTypingIndicatorConfig,
+    fromDiscordTypingConfig,
+    getChatTypingAnimationClass
+} from "./typingEditor";
 
 export { customColorOverride };
 
@@ -320,10 +330,12 @@ const CUSTOM_BANNER_SENTINEL = "a_editself_custom_banner";
 const ORIG_DISPLAY_NAME_STYLES = Symbol("EditSelf.origDisplayNameStyles");
 const ORIG_PUBLIC_FLAGS = Symbol("EditSelf.origPublicFlags");
 const ORIG_PREMIUM_TYPE = Symbol("EditSelf.origPremiumType");
+const ORIG_TYPING_INDICATOR_STYLE = Symbol("EditSelf.origTypingIndicatorStyle");
 const patchedDisplayNameUsers = new WeakSet<object>();
 const patchedPublicFlagsUsers = new WeakSet<object>();
 const patchedPremiumTypeUsers = new WeakSet<object>();
 const patchedPrimaryGuildUsers = new WeakSet<object>();
+const patchedTypingStyleUsers = new WeakSet<object>();
 
 const userDisplayNameFallbackCache = new WeakMap<object, {
     version: number;
@@ -902,6 +914,57 @@ function attachPrimaryGuildGetter(user: any, initialValue?: any): void {
     }
 }
 
+function getUserTypingIndicatorStyle(userId: string | undefined, fallback: any) {
+    if (!isPluginEnabled("EditSelf") || !userId) {
+        return fallback;
+    }
+    const custom = buildDiscordTypingConfig(getUserOverride(userId).typingIndicator);
+    return custom ?? fallback;
+}
+
+function attachTypingIndicatorStyleGetter(user: any, initialValue?: any): void {
+    if (!user || typeof user !== "object") {
+        return;
+    }
+    if (patchedTypingStyleUsers.has(user)) {
+        if (arguments.length > 1) {
+            user[ORIG_TYPING_INDICATOR_STYLE] = initialValue;
+        }
+        return;
+    }
+    const existing = Object.getOwnPropertyDescriptor(user, "typingIndicatorStyle");
+    if (existing?.get) {
+        patchedTypingStyleUsers.add(user);
+        if (arguments.length > 1) {
+            user[ORIG_TYPING_INDICATOR_STYLE] = initialValue;
+        }
+        return;
+    }
+    const baseValue = arguments.length > 1 ? initialValue : user.typingIndicatorStyle;
+    try {
+        user[ORIG_TYPING_INDICATOR_STYLE] = baseValue;
+        Object.defineProperty(user, "typingIndicatorStyle", {
+            configurable: true,
+            enumerable: true,
+            get() {
+                return getUserTypingIndicatorStyle(this.id, this[ORIG_TYPING_INDICATOR_STYLE]);
+            },
+            set(value) {
+                this[ORIG_TYPING_INDICATOR_STYLE] = value;
+            }
+        });
+        patchedTypingStyleUsers.add(user);
+    } catch {
+        if (arguments.length > 1) {
+            try {
+                user.typingIndicatorStyle = initialValue;
+            } catch {
+                // Ignore if frozen.
+            }
+        }
+    }
+}
+
 function attachDisplayNameStylesGetter(user: any, initialValue?: any): boolean {
     if (!user || typeof user !== "object") {
         return false;
@@ -909,6 +972,7 @@ function attachDisplayNameStylesGetter(user: any, initialValue?: any): boolean {
     attachPublicFlagsGetter(user);
     attachPremiumTypeGetter(user);
     attachPrimaryGuildGetter(user);
+    attachTypingIndicatorStyleGetter(user);
     if (patchedDisplayNameUsers.has(user)) {
         if (arguments.length > 1) {
             user[ORIG_DISPLAY_NAME_STYLES] = initialValue;
@@ -1367,6 +1431,16 @@ function patchVoiceStores() {
         applyRawUserProfile(original(userId, guildId), userId, true)
     );
 
+    patchStoreMethod(TypingStore as any, "getCustomTypingIndicatorConfig", (original: any) => (userId: string) => {
+        if (isPluginEnabled("EditSelf") && userId) {
+            const custom = buildDiscordTypingConfig(getUserOverride(userId).typingIndicator);
+            if (custom) {
+                return custom;
+            }
+        }
+        return original(userId);
+    });
+
     let rawDirGetBadges: ((userId?: string) => any[]) | undefined;
     let rawDirGetBadgeById: ((badgeId: unknown, userId?: string) => any) | undefined;
 
@@ -1641,6 +1715,97 @@ export default definePlugin({
                     match: /this\.primaryGuild=(.{1,160}?)(?=,this\.|;|\})/,
                     replace: "$self.initPrimaryGuild(this,$1)",
                     noWarn: true
+                },
+                {
+                    match: /this\.typingIndicatorStyle=(.{1,160}?)(?=,this\.|;|\})/,
+                    replace: "$self.initTypingIndicatorStyle(this,$1)",
+                    noWarn: true
+                }
+            ]
+        },
+        {
+            find: '"2026-12-custom-typing-indicator-desktop"',
+            noWarn: true,
+            replacement: {
+                match: /DQ:function\((\i)\)\{return \i\.useConfig\(\{location:\1\}\)\.canView\},GZ:function\((\i)\)\{return \i\.useConfig\(\{location:\2\}\)\.canSet\}/,
+                replace: "DQ:function($1){return!0},GZ:function($2){return!0}"
+            }
+        },
+        {
+            find: "ProductCatalog.tsx",
+            noWarn: true,
+            replacement: {
+                match: /function (\i)\((\i)\)\{return (\i)\((\i\.\i\.CUSTOM_TYPING_INDICATOR),\2\)\}/,
+                replace: "function $1($2){return $self.canUseCustomTypingIndicator($2)||$3($4,$2)}"
+            }
+        },
+        {
+            find: '"2026-11-cti-new-presets"',
+            noWarn: true,
+            replacement: [
+                {
+                    match: /name:"2026-11-cti-new-presets",defaultConfig:\{enabled:!1\}/,
+                    replace: 'name:"2026-11-cti-new-presets",defaultConfig:{enabled:!0}'
+                },
+                {
+                    match: /\{body:(\i)\}=await (\i)\.Bo\.patch\(\{url:(\i)\.Rsh\.ME,body:\{typing_indicator_style:null!=(\i)\?\(0,(\i)\.El\)\(\4\):null\},headers:\{authorization:(\i)\},failImmediatelyWhenRateLimited:!0,rejectWithError:\(0,\2\.fT\)\(\)\}\)/,
+                    replace: "{body:$1}=await $self.saveNativeTypingIndicator($4,$5.El,()=>$2.Bo.patch({url:$3.Rsh.ME,body:{typing_indicator_style:null!=$4?(0,$5.El)($4):null},headers:{authorization:$6},failImmediatelyWhenRateLimited:!0,rejectWithError:(0,$2.fT)()}))"
+                }
+            ]
+        },
+        {
+            find: "this.handleDismissInviteEducation",
+            noWarn: true,
+            replacement: [
+                {
+                    match: /\.filter\((\i)=>\1!==(\i)\?\.id\)/,
+                    replace: ".filter($1=>$1!==$2?.id||$self.shouldShowSelfTyping($2?.id))"
+                },
+                {
+                    match: /1===(\i)\.length\?null!=(\i)\?(\i)\.intl\.format\(\(0,(\i)\.wS\)\(\2\.typingSuggestion\),\{name:(\i)\}\)/,
+                    replace: "1===$1.length?null!=$2?($self.formatCustomTypingText($2,$5)??$3.intl.format((0,$4.wS)($2.typingSuggestion),{name:$5}))"
+                },
+                {
+                    match: /null!=(\i)&&\(0,(\i)\.zM\)\(\1\.emojis\)\?\(0,(\i)\.jsx\)\((\i)\.A,\{config:\1,className:(\i)\.n6\}\)/,
+                    replace: "null!=$1&&((0,$2.zM)($1.emojis)||$self.hasCustomTypingEmojis($1))?(0,$3.jsx)($4.A,{config:$1,className:$5.n6})"
+                },
+                {
+                    match: /return\(0,(\i)\.z7\)\((\i),(\i),(\i),(\i)\)/,
+                    replace: "return $2?.editSelfOverride?$2:(0,$1.z7)($2,$3,$4,$5)"
+                },
+                {
+                    match: /(?<=function \i\((\i)\)\{)(?=let \i,\i,\i,\i,\i,\i,\i,\i,\{channel:\i,isThreadCreation:\i=!1,\.\.\.\i\}=\1,)/,
+                    replace: "$self.useTypingSync();"
+                }
+            ]
+        },
+        {
+            find: /Number\.MAX_SAFE_INTEGER.{0,220}getTypingUsers/,
+            noWarn: true,
+            replacement: {
+                match: /null!=(\i)&&\1\.id!==(\i)&&\((\i)\.A\.isBlockedOrIgnored\(\1\.id\)\|\|(\i)\.push\(\1\.id\)\)/,
+                replace: "null!=$1&&($1.id!==$2||$self.shouldShowSelfTyping($2))&&($3.A.isBlockedOrIgnored($1.id)||$4.push($1.id))"
+            }
+        },
+        {
+            find: 'canSelect:!1,size:"reaction"',
+            noWarn: true,
+            replacement: {
+                match: /let\{config:(\i),className:(\i)\}=(\i),(\i)=(\i)\[\(0,(\i)\.Zc\)\(\1\)\]/,
+                replace: "let{config:$1,className:$2}=$3,$4=$self.getChatTypingAnimationClass($1,$5[(0,$6.Zc)($1)])"
+            }
+        },
+        {
+            find: '"CustomTypingIndicatorRow"',
+            noWarn: true,
+            replacement: [
+                {
+                    match: /children:(\i)\.intl\.format\(\(0,(\i)\.wS\)\((\i)\.typingSuggestion\),\{name:(\i)\}\)/,
+                    replace: "children:$self.formatCustomTypingText($3,$4)??$1.intl.format((0,$2.wS)($3.typingSuggestion),{name:$4})"
+                },
+                {
+                    match: /\(0,(\i)\.zM\)\((\i)\.emojis\)\?\(0,(\i)\.jsx\)\((\i)\.A,\{config:\2,className:(\i)\.glyph\}\)/,
+                    replace: "((0,$1.zM)($2.emojis)||$self.hasCustomTypingEmojis($2))?(0,$3.jsx)($4.A,{config:$2,className:$5.glyph})"
                 }
             ]
         },
@@ -1832,6 +1997,91 @@ export default definePlugin({
 
     initPrimaryGuild(user: any, originalValue: any) {
         attachPrimaryGuildGetter(user, originalValue);
+    },
+
+    initTypingIndicatorStyle(user: any, originalValue: any) {
+        attachTypingIndicatorStyleGetter(user, originalValue);
+    },
+
+    canUseCustomTypingIndicator(user: any): boolean {
+        if (!isPluginEnabled("EditSelf") || !user?.id) {
+            return false;
+        }
+        return user.id === UserStore?.getCurrentUser?.()?.id;
+    },
+
+    shouldShowSelfTyping(userId?: string): boolean {
+        if (!isPluginEnabled("EditSelf") || !userId) {
+            return false;
+        }
+        return hasCustomTypingIndicator(getUserOverride(userId).typingIndicator);
+    },
+
+    useTypingSync() {
+        const currentId = UserStore?.getCurrentUser?.()?.id;
+        useUserOverride(currentId);
+    },
+
+    hasCustomTypingEmojis(config?: DiscordTypingIndicatorConfig | null): boolean {
+        return Boolean(config?.editSelfOverride && Array.isArray(config.emojis) && config.emojis.length > 0);
+    },
+
+    getChatTypingAnimationClass(
+        config: DiscordTypingIndicatorConfig | null | undefined,
+        nativeClass: string | undefined
+    ): string | undefined {
+        return getChatTypingAnimationClass(config, nativeClass);
+    },
+
+    formatCustomTypingText(
+        config: DiscordTypingIndicatorConfig | null | undefined,
+        displayName: string
+    ): React.ReactNode | null {
+        const custom = config?.editSelfCustomText?.trim();
+        if (!custom) {
+            return null;
+        }
+        return [
+            React.createElement("strong", { key: "editself-typing-name" }, displayName),
+            ` ${custom}`
+        ];
+    },
+
+    async saveNativeTypingIndicator(
+        rawStyle: any,
+        toWire: (style: any) => any,
+        originalPatch: () => Promise<any>
+    ): Promise<{ body: { typing_indicator_style: any; }; }> {
+        const currentUser = UserStore?.getCurrentUser?.();
+        const wireStyle = rawStyle != null ? toWire(rawStyle) : null;
+        if (currentUser?.id) {
+            try {
+                const existing = getUserOverride(currentUser.id);
+                const nextTyping = fromDiscordTypingConfig(rawStyle, existing.typingIndicator?.customText ?? "");
+                await saveUserOverride(currentUser.id, {
+                    ...emptyOverride,
+                    ...existing,
+                    typingIndicator: nextTyping
+                });
+                refreshDiscordUI();
+            } catch (error) {
+                logger.error("Could not save native typing indicator to EditSelf", error);
+            }
+
+            const hasRealNitro = (currentUser as any)?.[ORIG_PREMIUM_TYPE] === 2;
+            if (hasRealNitro) {
+                try {
+                    return await originalPatch();
+                } catch {
+                    // Fall back cleanly to local-only EditSelf result.
+                }
+            }
+        }
+        return {
+            body: {
+                typing_indicator_style: wireStyle
+            }
+        };
     },
 
     resolveCustomClanBadge(guildId: unknown, badge: unknown) {

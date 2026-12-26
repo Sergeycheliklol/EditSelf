@@ -18,6 +18,7 @@ import {
     hasCustomBadges,
     hasCustomClanTag,
     hasCustomProfileTheme,
+    hasCustomTypingIndicator,
     logger,
     OverrideFlags,
     sanitizeOverride,
@@ -129,6 +130,7 @@ export function decodePresetCode(rawCode: string): UserOverride {
         badges: rawData.badges ?? null,
         activity: rawData.activity ?? null,
         clanTag: rawData.clanTag ?? null,
+        typingIndicator: rawData.typingIndicator ?? null,
         tag: typeof rawData.tag === "string" ? rawData.tag : "",
         flags: typeof rawData.flags === "number" && Number.isFinite(rawData.flags) ? rawData.flags : OverrideFlags.None
     };
@@ -202,6 +204,11 @@ function summarizePreset(override: Partial<UserOverride>): string[] {
     }
     if (hasCustomClanTag(override.clanTag)) {
         tags.push(`Clan: ${override.clanTag!.tag}`);
+    }
+    if (hasCustomTypingIndicator(override.typingIndicator)) {
+        const ti = override.typingIndicator!;
+        const uni = ti.emojis.filter(e => e && !e.id).map(e => e!.name).join("");
+        tags.push(uni ? `Typing ${uni}` : "Typing");
     }
     if (hasCustomActivity(override.activity)) {
         tags.push(`RPC: ${override.activity?.name || "Activity"}`);
