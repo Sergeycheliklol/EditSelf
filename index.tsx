@@ -37,6 +37,21 @@ import {
 } from "@webpack/common";
 
 import {
+    ACTIVITY_IMAGE_PREFIX,
+    buildLocalActivity,
+    LOCAL_ACTIVITY_APP_ID,
+    LOCAL_ACTIVITY_ID
+} from "./activityEditor";
+import {
+    computePublicFlags,
+    getBoostSinceIso,
+    getNitroSinceIso,
+    mergeDirectoryBadges,
+    mergeProfileBadges,
+    resolveDirectoryBadgeById
+} from "./badges";
+import {
+    BadgeDirectoryStore,
     CosmeticOverride,
     getDataVersion,
     getDecorationData,
@@ -44,11 +59,18 @@ import {
     getName,
     getNameColor,
     getUserOverride,
+    hasCustomActivity,
+    hasCustomBadges,
+    hasCustomNitro,
+    hasCustomProfileTheme,
     hasFlag,
+    loadPresets,
     loadUserOverrides,
     logger,
     OverrideFlags,
+    PresenceStore,
     refreshDiscordUI,
+    SelfPresenceStore,
     settings,
     SortedVoiceStateStore,
     SpeakingStore,
@@ -285,8 +307,13 @@ interface EditableProfile extends DisplayProfile {
     getPreviewProfileEffect?(pending?: unknown): unknown;
 }
 
+const CUSTOM_BANNER_SENTINEL = "a_editself_custom_banner";
 const ORIG_DISPLAY_NAME_STYLES = Symbol("EditSelf.origDisplayNameStyles");
+const ORIG_PUBLIC_FLAGS = Symbol("EditSelf.origPublicFlags");
+const ORIG_PREMIUM_TYPE = Symbol("EditSelf.origPremiumType");
 const patchedDisplayNameUsers = new WeakSet<object>();
+const patchedPublicFlagsUsers = new WeakSet<object>();
+const patchedPremiumTypeUsers = new WeakSet<object>();
 
 const userDisplayNameFallbackCache = new WeakMap<object, {
     version: number;
@@ -301,12 +328,34 @@ const memberDisplayNameCache = new WeakMap<object, {
 const profileCache = new WeakMap<DisplayProfile, {
     version: number;
     override: Partial<UserOverride>;
+    localBanner?: string;
     profile: DisplayProfile;
 }>();
 
 const rawProfileCache = new WeakMap<object, {
     version: number;
+    isGuild: boolean;
     value: any;
+}>();
+
+const presenceActivitiesCache = new WeakMap<object, Map<string, {
+    version: number;
+    value: any[];
+}>>();
+
+const presenceFallbackActivitiesCache = new Map<string, {
+    version: number;
+    value: any[];
+}>();
+
+const directoryBadgesCache = new WeakMap<object, Map<string, {
+    version: number;
+    value: any[];
+}>>();
+
+const directoryBadgesFallbackCache = new Map<string, {
+    version: number;
+    value: any[];
 }>();
 
 interface VoiceParticipant {
@@ -714,10 +763,89 @@ function getUserDisplayNameStyles(userId: string | undefined, fallback: any) {
     return custom ?? fallback;
 }
 
+function getUserPublicFlags(userId: string | undefined, fallback: number | undefined): number {
+    const base = typeof fallback === "number" ? fallback : 0;
+    if (!isPluginEnabled("EditSelf") || !userId) {
+        return base;
+    }
+    const { badges } = getUserOverride(userId);
+    if (!hasCustomBadges(badges)) {
+        return base;
+    }
+    return computePublicFlags(badges?.hideOriginal ? 0 : base, badges);
+}
+
+function attachPublicFlagsGetter(user: any): void {
+    if (!user || typeof user !== "object" || patchedPublicFlagsUsers.has(user)) {
+        return;
+    }
+    const existing = Object.getOwnPropertyDescriptor(user, "publicFlags");
+    if (existing?.get) {
+        patchedPublicFlagsUsers.add(user);
+        return;
+    }
+    try {
+        user[ORIG_PUBLIC_FLAGS] = user.publicFlags;
+        Object.defineProperty(user, "publicFlags", {
+            configurable: true,
+            enumerable: true,
+            get() {
+                return getUserPublicFlags(this.id, this[ORIG_PUBLIC_FLAGS]);
+            },
+            set(value) {
+                this[ORIG_PUBLIC_FLAGS] = value;
+            }
+        });
+        patchedPublicFlagsUsers.add(user);
+    } catch {
+        // Ignore frozen/sealed user records.
+    }
+}
+
+function getUserPremiumType(userId: string | undefined, fallback: number | null | undefined): number | null | undefined {
+    if (!isPluginEnabled("EditSelf") || !userId) {
+        return fallback;
+    }
+    const { badges } = getUserOverride(userId);
+    if (hasCustomNitro(badges)) {
+        return 2;
+    }
+    return fallback;
+}
+
+function attachPremiumTypeGetter(user: any): void {
+    if (!user || typeof user !== "object" || patchedPremiumTypeUsers.has(user)) {
+        return;
+    }
+    const existing = Object.getOwnPropertyDescriptor(user, "premiumType");
+    if (existing?.get) {
+        patchedPremiumTypeUsers.add(user);
+        return;
+    }
+    try {
+        user[ORIG_PREMIUM_TYPE] = user.premiumType;
+        Object.defineProperty(user, "premiumType", {
+            configurable: true,
+            enumerable: true,
+            get() {
+                return getUserPremiumType(this.id, this[ORIG_PREMIUM_TYPE]);
+            },
+            set(value) {
+                this[ORIG_PREMIUM_TYPE] = value;
+            }
+        });
+        patchedPremiumTypeUsers.add(user);
+    } catch {
+        // Ignore frozen/sealed user records.
+    }
+}
+
 function attachDisplayNameStylesGetter(user: any, initialValue?: any): boolean {
     if (!user || typeof user !== "object") {
         return false;
     }
+    attachPublicFlagsGetter(user);
+    attachPremiumTypeGetter(user);
     if (patchedDisplayNameUsers.has(user)) {
         if (arguments.length > 1) {
             user[ORIG_DISPLAY_NAME_STYLES] = initialValue;
@@ -918,7 +1046,11 @@ function preloadSavedProfileFrames() {
     }
 }
 
-function applyRawUserProfile<T extends Record<string, any> | null | undefined>(profile: T, userId?: string): T {
+function applyRawUserProfile<T extends Record<string, any> | null | undefined>(
+    profile: T,
+    userId?: string,
+    isGuildProfile = false
+): T {
     if (!profile || typeof profile !== "object") {
         return profile;
     }
@@ -931,13 +1063,19 @@ function applyRawUserProfile<T extends Record<string, any> | null | undefined>(p
         const override = getUserOverride(targetUserId);
         const frame = buildDiscordProfileFrame(override.profileFrame);
         const effect = getCosmeticOverride(override.profileEffect);
-        if (!frame && !effect) {
+        const customTheme = hasCustomProfileTheme(override.profileTheme)
+            ? ([override.profileTheme!.primaryColor, override.profileTheme!.accentColor] as [number, number])
+            : undefined;
+        const customBadges = hasCustomBadges(override.badges);
+        const customNitro = hasCustomNitro(override.badges);
+
+        if (!frame && !effect && !customTheme && !customBadges) {
             return profile;
         }
 
         const version = getDataVersion();
         const cached = rawProfileCache.get(profile);
-        if (cached?.version === version) {
+        if (cached?.version === version && cached.isGuild === isGuildProfile) {
             return cached.value as T;
         }
 
@@ -969,13 +1107,169 @@ function applyRawUserProfile<T extends Record<string, any> | null | undefined>(p
                 writable: true
             });
         }
+        if (customTheme) {
+            Object.defineProperty(next, "themeColors", {
+                value: customTheme,
+                configurable: true,
+                enumerable: true,
+                writable: true
+            });
+        }
+        if (customBadges) {
+            if (!isGuildProfile) {
+                Object.defineProperty(next, "badges", {
+                    value: mergeProfileBadges(profile.badges, override.badges),
+                    configurable: true,
+                    enumerable: true,
+                    writable: true
+                });
+                if (customNitro) {
+                    const nitroSince = getNitroSinceIso(override.badges);
+                    Object.defineProperty(next, "premiumType", {
+                        value: 2,
+                        configurable: true,
+                        enumerable: true,
+                        writable: true
+                    });
+                    if (nitroSince) {
+                        Object.defineProperty(next, "premiumSince", {
+                            value: nitroSince,
+                            configurable: true,
+                            enumerable: true,
+                            writable: true
+                        });
+                    }
+                }
+                const boostSince = getBoostSinceIso(override.badges);
+                if (boostSince) {
+                    Object.defineProperty(next, "premiumGuildSince", {
+                        value: boostSince,
+                        configurable: true,
+                        enumerable: true,
+                        writable: true
+                    });
+                }
+            } else if (override.badges?.hideOriginal) {
+                Object.defineProperty(next, "badges", {
+                    value: [],
+                    configurable: true,
+                    enumerable: true,
+                    writable: true
+                });
+            }
+        }
 
-        rawProfileCache.set(profile, { version, value: next });
+        rawProfileCache.set(profile, { version, isGuild: isGuildProfile, value: next });
         return next as T;
     } catch (error) {
         logger.error("Could not apply raw user profile override", error);
         return profile;
     }
+}
+
+function applyDirectoryBadgesForUser(userId: string | undefined, original: any[] | undefined): any[] {
+    const list = Array.isArray(original) ? original : [];
+    const targetUserId = userId ?? UserStore?.getCurrentUser?.()?.id;
+    if (!isPluginEnabled("EditSelf") || !targetUserId) {
+        return list;
+    }
+
+    const { badges } = getUserOverride(targetUserId);
+    if (!hasCustomBadges(badges)) {
+        return list;
+    }
+
+    const version = getDataVersion();
+    if (original && typeof original === "object") {
+        const byUser = directoryBadgesCache.get(original);
+        const cached = byUser?.get(targetUserId);
+        if (cached?.version === version) {
+            return cached.value;
+        }
+    } else {
+        const cached = directoryBadgesFallbackCache.get(targetUserId);
+        if (cached?.version === version) {
+            return cached.value;
+        }
+    }
+
+    const merged = mergeDirectoryBadges(list, badges, targetUserId);
+    if (original && typeof original === "object") {
+        let byUser = directoryBadgesCache.get(original);
+        if (!byUser) {
+            byUser = new Map();
+            directoryBadgesCache.set(original, byUser);
+        }
+        byUser.set(targetUserId, { version, value: merged });
+    } else {
+        directoryBadgesFallbackCache.set(targetUserId, { version, value: merged });
+    }
+    return merged;
+}
+
+function applyActivitiesForUser(userId: string | undefined, original: any[] | undefined): any[] {
+    const list = Array.isArray(original) ? original : [];
+    if (!isPluginEnabled("EditSelf") || !userId) {
+        return list;
+    }
+
+    const override = getUserOverride(userId);
+    if (!hasCustomActivity(override.activity)) {
+        return list;
+    }
+
+    const version = getDataVersion();
+    if (original && typeof original === "object") {
+        const byUser = presenceActivitiesCache.get(original);
+        const cached = byUser?.get(userId);
+        if (cached?.version === version) {
+            return cached.value;
+        }
+    } else {
+        const cached = presenceFallbackActivitiesCache.get(userId);
+        if (cached?.version === version) {
+            return cached.value;
+        }
+    }
+
+    const customActivity = buildLocalActivity(userId, override.activity);
+    if (!customActivity) {
+        return list;
+    }
+
+    const filtered = list.filter(item => item && item.id !== LOCAL_ACTIVITY_ID);
+    const customStatusIndex = filtered.findIndex(item => item?.type === 4);
+    const merged = customStatusIndex >= 0
+        ? [
+            ...filtered.slice(0, customStatusIndex + 1),
+            customActivity,
+            ...filtered.slice(customStatusIndex + 1)
+        ]
+        : [customActivity, ...filtered];
+
+    if (original && typeof original === "object") {
+        let byUser = presenceActivitiesCache.get(original);
+        if (!byUser) {
+            byUser = new Map();
+            presenceActivitiesCache.set(original, byUser);
+        }
+        byUser.set(userId, { version, value: merged });
+    } else {
+        presenceFallbackActivitiesCache.set(userId, { version, value: merged });
+    }
+
+    return merged;
+}
+
+function getPrimaryActivityWithCustom(userId: string | undefined, fallback: any) {
+    if (!isPluginEnabled("EditSelf") || !userId) {
+        return fallback;
+    }
+    const override = getUserOverride(userId);
+    if (!hasCustomActivity(override.activity)) {
+        return fallback;
+    }
+    return buildLocalActivity(userId, override.activity) ?? fallback;
 }
 
 function patchVoiceStores() {
@@ -1004,11 +1298,99 @@ function patchVoiceStores() {
     );
 
     patchStoreMethod(UserProfileStore, "getUserProfile", original => userId =>
-        applyRawUserProfile(original(userId), userId)
+        applyRawUserProfile(original(userId), userId, false)
     );
     patchStoreMethod(UserProfileStore, "getGuildMemberProfile", original => (userId, guildId) =>
-        applyRawUserProfile(original(userId, guildId), userId)
+        applyRawUserProfile(original(userId, guildId), userId, true)
     );
+
+    patchStoreMethod(BadgeDirectoryStore, "getBadges", original => userId =>
+        applyDirectoryBadgesForUser(userId, original(userId))
+    );
+    patchStoreMethod(BadgeDirectoryStore, "getBadgeById", original => (badgeId, userId) => {
+        const targetUserId = userId ?? UserStore?.getCurrentUser?.()?.id;
+        const res = original(badgeId, userId);
+        if (!isPluginEnabled("EditSelf") || !targetUserId) {
+            return res;
+        }
+        const { badges } = getUserOverride(targetUserId);
+        return resolveDirectoryBadgeById(badgeId, res, badges, targetUserId);
+    });
+    patchStoreMethod(BadgeDirectoryStore, "hasCatalogFor", original => userId => {
+        const res = original(userId);
+        if (res || !isPluginEnabled("EditSelf")) {
+            return res;
+        }
+        const targetUserId = userId ?? UserStore?.getCurrentUser?.()?.id;
+        if (targetUserId && hasCustomBadges(getUserOverride(targetUserId).badges)) {
+            return true;
+        }
+        return res;
+    });
+
+    patchStoreMethod(PresenceStore, "getActivities", original => (userId, guildId) =>
+        applyActivitiesForUser(userId, original(userId, guildId))
+    );
+    patchStoreMethod(PresenceStore, "getUnfilteredActivities", original => (userId, guildId) =>
+        applyActivitiesForUser(userId, original(userId, guildId))
+    );
+    patchStoreMethod(PresenceStore, "getPrimaryActivity", original => (userId, guildId) =>
+        getPrimaryActivityWithCustom(userId, original(userId, guildId))
+    );
+    patchStoreMethod(PresenceStore, "findActivity", original => (userId, predicate, guildId) => {
+        const res = original(userId, predicate, guildId);
+        if (res || !userId || typeof predicate !== "function") {
+            return res;
+        }
+        const override = getUserOverride(userId);
+        if (!hasCustomActivity(override.activity)) {
+            return res;
+        }
+        const custom = buildLocalActivity(userId, override.activity);
+        return custom && predicate(custom) ? custom : res;
+    });
+    patchStoreMethod(PresenceStore, "getApplicationActivity", original => (userId, appId, guildId) => {
+        if (appId === LOCAL_ACTIVITY_APP_ID && userId) {
+            const override = getUserOverride(userId);
+            if (hasCustomActivity(override.activity)) {
+                return buildLocalActivity(userId, override.activity);
+            }
+        }
+        return original(userId, appId, guildId);
+    });
+
+    patchStoreMethod(SelfPresenceStore, "getActivities", original => filtered =>
+        applyActivitiesForUser(UserStore?.getCurrentUser?.()?.id, original(filtered))
+    );
+    patchStoreMethod(SelfPresenceStore, "getUnfilteredActivities", original => filtered =>
+        applyActivitiesForUser(UserStore?.getCurrentUser?.()?.id, original(filtered))
+    );
+    patchStoreMethod(SelfPresenceStore, "getPrimaryActivity", original => filtered =>
+        getPrimaryActivityWithCustom(UserStore?.getCurrentUser?.()?.id, original(filtered))
+    );
+    patchStoreMethod(SelfPresenceStore, "findActivity", original => (predicate, filtered) => {
+        const res = original(predicate, filtered);
+        const currentId = UserStore?.getCurrentUser?.()?.id;
+        if (res || !currentId || typeof predicate !== "function") {
+            return res;
+        }
+        const override = getUserOverride(currentId);
+        if (!hasCustomActivity(override.activity)) {
+            return res;
+        }
+        const custom = buildLocalActivity(currentId, override.activity);
+        return custom && predicate(custom) ? custom : res;
+    });
+    patchStoreMethod(SelfPresenceStore, "getApplicationActivity", original => (appId, filtered) => {
+        const currentId = UserStore?.getCurrentUser?.()?.id;
+        if (appId === LOCAL_ACTIVITY_APP_ID && currentId) {
+            const override = getUserOverride(currentId);
+            if (hasCustomActivity(override.activity)) {
+                return buildLocalActivity(currentId, override.activity);
+            }
+        }
+        return original(appId, filtered);
+    });
 
     patchStoreMethod(ChannelRTCStore, "getParticipants", original => channelId =>
         applyParticipantList(original(channelId), channelId)
@@ -1064,7 +1446,7 @@ export default definePlugin({
     settingsAboutComponent: ErrorBoundary.wrap(SettingsAbout, { noop: false }),
     startAt: StartAt.Init,
     async start() {
-        const loadTask = Promise.all([loadUserOverrides(), loadImages()]);
+        const loadTask = Promise.all([loadUserOverrides(), loadPresets(), loadImages()]);
         await onceReady;
         patchVoiceStores();
         patchExistingUsersDisplayNameStyles();
@@ -1083,7 +1465,7 @@ export default definePlugin({
 
     flux: {
         CONNECTION_OPEN() {
-            void Promise.all([loadUserOverrides(), loadImages()]).then(() => {
+            void Promise.all([loadUserOverrides(), loadPresets(), loadImages()]).then(() => {
                 patchVoiceStores();
                 patchExistingUsersDisplayNameStyles();
                 preloadSavedProfileFrames();
@@ -1219,8 +1601,21 @@ export default definePlugin({
                     match: /(getGuildMemberAvatarURL:)([^,}]+)/,
                     replace: "$1$self.wrapGuildMemberAvatar($2)",
                     noWarn: true
+                },
+                {
+                    match: /(getUserBannerURL:)([^,}]+)/,
+                    replace: "$1$self.wrapUserBannerUrl($2)",
+                    noWarn: true
                 }
             ]
+        },
+        {
+            find: "getAssetImage: size must === [",
+            noWarn: true,
+            replacement: {
+                match: /(?<=function \i\(\i,(\i),\i\)\{)(?=.{0,420}getAssetImage: size must === \[)/,
+                replace: "const vcEditSelfImg=$self.resolveCustomActivityAsset($1);if(vcEditSelfImg)return vcEditSelfImg;"
+            }
         },
         {
             find: /avatarOverride:\i\}=.{0,50}?shouldAnimate:/,
@@ -1349,18 +1744,30 @@ export default definePlugin({
         }
     },
 
+    resolveCustomActivityAsset(assetKey: unknown) {
+        if (typeof assetKey === "string" && assetKey.startsWith(ACTIVITY_IMAGE_PREFIX)) {
+            return assetKey.slice(ACTIVITY_IMAGE_PREFIX.length);
+        }
+    },
+
     applyProfile(original: EditableProfile) {
         try {
             const override = getUserOverride(original.userId);
-            const { pronouns, profileEffect, profileFrame, bannerColor, bannerUrl, flags } = override;
+            const { pronouns, profileEffect, profileFrame, profileTheme, badges, bannerColor, bannerUrl, flags } = override;
+            const localBanner = getLocalImage(original.userId, "banner");
             const disableGuildBanner = hasFlag(flags, OverrideFlags.DisableServerBanners);
-            if (!(pronouns || profileEffect || profileFrame || bannerColor || bannerUrl || disableGuildBanner)) {
+            const customTheme = hasCustomProfileTheme(profileTheme)
+                ? ([profileTheme!.primaryColor, profileTheme!.accentColor] as [number, number])
+                : undefined;
+            const customBadges = hasCustomBadges(badges);
+
+            if (!(pronouns || profileEffect || profileFrame || customTheme || customBadges || bannerColor || bannerUrl || localBanner || disableGuildBanner)) {
                 return original;
             }
 
             const version = getDataVersion();
             const cached = profileCache.get(original);
-            if (cached?.version === version && cached?.override === override) {
+            if (cached?.version === version && cached?.override === override && cached?.localBanner === localBanner) {
                 return cached.profile;
             }
 
@@ -1368,6 +1775,11 @@ export default definePlugin({
                 Object.create(Object.getPrototypeOf(original)),
                 original
             );
+            let nextUserProfile = original._userProfile ? { ...original._userProfile } : original._userProfile;
+            let nextGuildProfile = original._guildMemberProfile ? { ...original._guildMemberProfile } : original._guildMemberProfile;
+            let touchedUserProfile = false;
+            let touchedGuildProfile = false;
+
             if (pronouns) {
                 profile.pronouns = pronouns;
                 profile.getPreviewPronouns = pending => {
@@ -1401,19 +1813,21 @@ export default definePlugin({
                     enumerable: true,
                     writable: true
                 });
-                if (original._userProfile) {
-                    profile._userProfile = {
-                        ...original._userProfile,
+                if (nextUserProfile) {
+                    nextUserProfile = {
+                        ...nextUserProfile,
                         profileFrame: frameOverride,
-                        collectibles: upsertProfileCollectibles(original._userProfile.collectibles, frameOverride, effectOverride)
+                        collectibles: upsertProfileCollectibles(nextUserProfile.collectibles, frameOverride, effectOverride)
                     };
+                    touchedUserProfile = true;
                 }
-                if (original._guildMemberProfile) {
-                    profile._guildMemberProfile = {
-                        ...original._guildMemberProfile,
+                if (nextGuildProfile) {
+                    nextGuildProfile = {
+                        ...nextGuildProfile,
                         profileFrame: frameOverride,
-                        collectibles: upsertProfileCollectibles(original._guildMemberProfile.collectibles, frameOverride, effectOverride)
+                        collectibles: upsertProfileCollectibles(nextGuildProfile.collectibles, frameOverride, effectOverride)
                     };
+                    touchedGuildProfile = true;
                 }
                 if (Array.isArray((original as any).collectibles)) {
                     Object.defineProperty(profile, "collectibles", {
@@ -1428,6 +1842,61 @@ export default definePlugin({
                         pending === undefined ? frameOverride : original.getPreviewProfileFrame!(pending);
                 }
             }
+
+            if (customTheme) {
+                Object.defineProperty(profile, "themeColors", {
+                    value: customTheme,
+                    configurable: true,
+                    enumerable: true,
+                    writable: true
+                });
+                Object.defineProperty(profile, "canEditThemes", {
+                    get: () => true,
+                    configurable: true,
+                    enumerable: true
+                });
+                Object.defineProperty(profile, "canUsePremiumProfileCustomization", {
+                    get: () => true,
+                    configurable: true,
+                    enumerable: true
+                });
+                profile.hasThemeColors = () => true;
+                profile.hasPremiumCustomization = () => true;
+                profile.getPreviewThemeColors = pending =>
+                    pending?.[0] != null && pending?.[1] != null ? pending : customTheme;
+
+                if (nextUserProfile) {
+                    nextUserProfile = { ...nextUserProfile, themeColors: customTheme };
+                    touchedUserProfile = true;
+                }
+                if (nextGuildProfile) {
+                    nextGuildProfile = { ...nextGuildProfile, themeColors: customTheme };
+                    touchedGuildProfile = true;
+                }
+            }
+
+            if (customBadges) {
+                if (nextUserProfile) {
+                    const nitroSince = getNitroSinceIso(badges);
+                    const boostSince = getBoostSinceIso(badges);
+                    nextUserProfile = {
+                        ...nextUserProfile,
+                        badges: mergeProfileBadges(original._userProfile?.badges, badges),
+                        ...(hasCustomNitro(badges) ? { premiumType: 2 } : {}),
+                        ...(nitroSince ? { premiumSince: nitroSince } : {}),
+                        ...(boostSince ? { premiumGuildSince: boostSince } : {})
+                    };
+                    touchedUserProfile = true;
+                }
+                if (badges?.hideOriginal && nextGuildProfile) {
+                    nextGuildProfile = {
+                        ...nextGuildProfile,
+                        badges: []
+                    };
+                    touchedGuildProfile = true;
+                }
+            }
+
             if (bannerColor) {
                 Object.defineProperty(profile, "primaryColor", {
                     value: Number.parseInt(bannerColor, 16),
@@ -1435,16 +1904,31 @@ export default definePlugin({
                     enumerable: true
                 });
             }
-            if (disableGuildBanner && original._guildMemberProfile) {
-                profile._guildMemberProfile = { ...profile._guildMemberProfile ?? original._guildMemberProfile, banner: null };
+            if (disableGuildBanner && nextGuildProfile) {
+                nextGuildProfile = { ...nextGuildProfile, banner: null };
+                touchedGuildProfile = true;
                 profile.banner = original._userProfile.banner;
             }
-            const keepGuildBanner = profile._guildMemberProfile?.banner && hasFlag(flags, OverrideFlags.KeepServerBanner);
-            if (bannerUrl && !keepGuildBanner) {
-                profile.getBannerURL = () => bannerUrl;
+            const keepGuildBanner = nextGuildProfile?.banner && hasFlag(flags, OverrideFlags.KeepServerBanner);
+            const effectiveBannerUrl = !keepGuildBanner ? (localBanner || bannerUrl || undefined) : undefined;
+            if (effectiveBannerUrl) {
+                if (!profile.banner) {
+                    profile.banner = CUSTOM_BANNER_SENTINEL;
+                }
+                profile.getBannerURL = () => effectiveBannerUrl;
+                profile.getPreviewBanner = (pending, canAnimate, size) =>
+                    pending === undefined ? effectiveBannerUrl : original.getPreviewBanner(pending, canAnimate, size);
+                profile.hasPremiumCustomization = () => true;
             }
 
-            profileCache.set(original, { version, override, profile });
+            if (touchedUserProfile) {
+                profile._userProfile = nextUserProfile;
+            }
+            if (touchedGuildProfile) {
+                profile._guildMemberProfile = nextGuildProfile;
+            }
+
+            profileCache.set(original, { version, override, localBanner, profile });
             return profile;
         } catch (error) {
             logger.error("Could not apply profile override", error);
@@ -1542,6 +2026,32 @@ export default definePlugin({
                 }
             } catch (error) {
                 logger.error("Could not override guild member avatar URL", error);
+            }
+            return original(config);
+        };
+    },
+
+    wrapUserBannerUrl(
+        original: (config: { id?: string; banner?: string | null; canAnimate?: boolean; size?: number; }) => string | undefined
+    ) {
+        return (config: { id?: string; banner?: string | null; canAnimate?: boolean; size?: number; }) => {
+            try {
+                const userId = config?.id;
+                if (userId) {
+                    const { bannerUrl } = getUserOverride(userId);
+                    const local = getLocalImage(userId, "banner");
+                    if (local) {
+                        return local;
+                    }
+                    if (bannerUrl) {
+                        return bannerUrl;
+                    }
+                    if (config?.banner === CUSTOM_BANNER_SENTINEL) {
+                        return undefined;
+                    }
+                }
+            } catch (error) {
+                logger.error("Could not override user banner URL", error);
             }
             return original(config);
         };
@@ -1699,12 +2209,14 @@ export default definePlugin({
     ) {
         try {
             const userId = user?.id;
-            const { flags } = useUserOverride(userId);
+            const { flags, avatarUrl } = useUserOverride(userId);
             const keepGuildAvatar = member?.avatar
                 && !hasFlag(flags, OverrideFlags.DisableServerAvatars)
                 && hasFlag(flags, OverrideFlags.KeepServerAvatar);
             const useLocal = preview === undefined && !keepGuildAvatar && !hasFlag(flags, OverrideFlags.UseDefaultAvatar);
-            return useLocalImage(useLocal ? userId : undefined, "avatar") ?? fallback;
+            return useLocalImage(useLocal ? userId : undefined, "avatar")
+                ?? (useLocal && avatarUrl ? avatarUrl : undefined)
+                ?? fallback;
         } catch (error) {
             logger.error("Could not get avatar", error);
             return fallback;
@@ -1728,14 +2240,15 @@ export default definePlugin({
         getSrc(): string;
         avatarDecoration?: string;
     }) {
-        const { flags } = useUserOverride(user.id);
+        const { flags, avatarUrl } = useUserOverride(user.id);
         const useDefault = hasFlag(flags, OverrideFlags.UseDefaultAvatar);
         const local = useLocalImage(useDefault ? undefined : user.id, "avatar");
+        const customSrc = useDefault ? undefined : (local ?? (avatarUrl || undefined));
         const decoration = useDecorationUrl(user.id, 40);
         return (
             <Component
                 {...props}
-                src={local ?? getSrc()}
+                src={customSrc ?? getSrc()}
                 avatarDecoration={decoration ?? props.avatarDecoration}
             />
         );
@@ -1744,12 +2257,14 @@ export default definePlugin({
     useBanner(profile: DisplayProfile | undefined, preview: unknown, getSrc: () => string | undefined) {
         try {
             const userId = profile?.userId;
-            const { flags } = useUserOverride(userId);
+            const { flags, bannerUrl } = useUserOverride(userId);
             const keepGuildBanner = profile?._guildMemberProfile?.banner != null
                 && !hasFlag(flags, OverrideFlags.DisableServerBanners)
                 && hasFlag(flags, OverrideFlags.KeepServerBanner);
             const useLocal = preview === undefined && !keepGuildBanner;
-            return useLocalImage(useLocal ? userId : undefined, "banner") ?? getSrc();
+            return useLocalImage(useLocal ? userId : undefined, "banner")
+                ?? (useLocal && bannerUrl ? bannerUrl : undefined)
+                ?? getSrc();
         } catch (error) {
             logger.error("Could not get banner", error);
             return;

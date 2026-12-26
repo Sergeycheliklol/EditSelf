@@ -15,6 +15,9 @@ import { ChannelRTCStore, GuildMemberStore, IconUtils, React, UserProfileStore, 
 const CollectiblesCategoryStore = findStoreLazy("CollectiblesCategoryStore");
 export let SortedVoiceStateStore: any = findStoreLazy("SortedVoiceStateStore");
 export let SpeakingStore: any = findStoreLazy("SpeakingStore");
+export let PresenceStore: any = findStoreLazy("PresenceStore");
+export let SelfPresenceStore: any = findStoreLazy("SelfPresenceStore");
+export let BadgeDirectoryStore: any = findStoreLazy("BadgeDirectoryStore");
 
 waitFor(filters.byStoreName("SortedVoiceStateStore"), m => {
     SortedVoiceStateStore = m;
@@ -22,9 +25,19 @@ waitFor(filters.byStoreName("SortedVoiceStateStore"), m => {
 waitFor(filters.byStoreName("SpeakingStore"), m => {
     SpeakingStore = m;
 });
+waitFor(filters.byStoreName("PresenceStore"), m => {
+    PresenceStore = m;
+});
+waitFor(filters.byStoreName("SelfPresenceStore"), m => {
+    SelfPresenceStore = m;
+});
+waitFor(filters.byStoreName("BadgeDirectoryStore"), m => {
+    BadgeDirectoryStore = m;
+});
 
 export const logger = new Logger("EditSelf");
 export const DATASTORE_KEY = "EditSelf_Users";
+export const PRESETS_DATASTORE_KEY = "EditSelf_Presets";
 
 export const enum OverrideFlags {
     None = 0,
@@ -86,6 +99,34 @@ export interface DiscordDisplayNameStyles {
     colors: number[];
 }
 
+export interface ProfileThemeOverride {
+    enabled: boolean;
+    primaryColor: number;
+    accentColor: number;
+}
+
+export interface BadgesOverride {
+    selected: string[];
+    boostLevel: number;
+    nitroLevel?: number;
+    hideOriginal?: boolean;
+}
+
+export type CustomActivityType = 0 | 1 | 2 | 3 | 5;
+
+export interface CustomActivityOverride {
+    enabled: boolean;
+    type: CustomActivityType;
+    name: string;
+    details: string;
+    state: string;
+    largeImage: string;
+    largeText?: string;
+    streamUrl?: string;
+    showTimestamp: boolean;
+    startTimestamp?: number;
+}
+
 export interface UserOverride {
     username: string;
     usernameColor: string;
@@ -98,8 +139,18 @@ export interface UserOverride {
     nameplate: string | CosmeticOverride;
     profileFrame: string | CosmeticOverride;
     displayNameStyles: DisplayNameStyleOverride | null;
+    profileTheme: ProfileThemeOverride | null;
+    badges: BadgesOverride | null;
+    activity: CustomActivityOverride | null;
     tag: UserTag;
     flags: OverrideFlags;
+}
+
+export interface EditSelfPreset {
+    id: string;
+    name: string;
+    createdAt: number;
+    override: Partial<UserOverride>;
 }
 
 export const emptyOverride: UserOverride = Object.freeze({
@@ -114,6 +165,9 @@ export const emptyOverride: UserOverride = Object.freeze({
     nameplate: "",
     profileFrame: "",
     displayNameStyles: null,
+    profileTheme: null,
+    badges: null,
+    activity: null,
     tag: "",
     flags: OverrideFlags.None,
 });
@@ -121,12 +175,172 @@ export const emptyOverride: UserOverride = Object.freeze({
 export const settings = definePluginSettings({})
     .withPrivateSettings<{
         users?: Record<string, Partial<UserOverride>>;
+        presets?: EditSelfPreset[];
     }>();
 
 let overridesCache: Record<string, Partial<UserOverride>> | null = null;
+let presetsCache: EditSelfPreset[] | null = null;
 let dataVersion = 0;
 let loadingOverrides: Promise<void> | undefined;
+let loadingPresets: Promise<void> | undefined;
 const dataListeners = new Set<() => void>();
+
+export function getEffectiveNitroLevel(badges?: BadgesOverride | null): number {
+    if (!badges) return 0;
+    if (typeof badges.nitroLevel === "number" && Number.isFinite(badges.nitroLevel) && badges.nitroLevel >= 1) {
+        return Math.min(9, Math.floor(badges.nitroLevel));
+    }
+    if (Array.isArray(badges.selected) && badges.selected.includes("premium")) {
+        return 1;
+    }
+    return 0;
+}
+
+export function hasCustomNitro(badges?: BadgesOverride | null): boolean {
+    return getEffectiveNitroLevel(badges) >= 1;
+}
+
+export function hasCustomBadges(badges?: BadgesOverride | null): boolean {
+    if (!badges) return false;
+    return Boolean(
+        (Array.isArray(badges.selected) && badges.selected.length > 0)
+        || (typeof badges.boostLevel === "number" && badges.boostLevel >= 1 && badges.boostLevel <= 9)
+        || getEffectiveNitroLevel(badges) >= 1
+        || badges.hideOriginal
+    );
+}
+
+export function hasCustomProfileTheme(theme?: ProfileThemeOverride | null): boolean {
+    return Boolean(
+        theme?.enabled
+        && typeof theme.primaryColor === "number"
+        && !Number.isNaN(theme.primaryColor)
+        && typeof theme.accentColor === "number"
+        && !Number.isNaN(theme.accentColor)
+    );
+}
+
+export function hasCustomActivity(activity?: CustomActivityOverride | null): boolean {
+    return Boolean(activity?.enabled);
+}
+
+function normalizeBadges(raw: unknown): BadgesOverride | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return null;
+    }
+    const obj = raw as Partial<BadgesOverride>;
+    const rawSelected = Array.isArray(obj.selected)
+        ? Array.from(new Set(obj.selected.filter((id): id is string => typeof id === "string" && id.trim().length > 0)))
+        : [];
+    const hadLegacyPremium = rawSelected.includes("premium");
+    const selected = rawSelected.filter(id => id !== "premium");
+    const rawBoost = typeof obj.boostLevel === "number" && Number.isFinite(obj.boostLevel)
+        ? Math.max(0, Math.min(9, Math.floor(obj.boostLevel)))
+        : 0;
+    let nitroLevel = typeof obj.nitroLevel === "number" && Number.isFinite(obj.nitroLevel)
+        ? Math.max(0, Math.min(9, Math.floor(obj.nitroLevel)))
+        : 0;
+    if (nitroLevel === 0 && hadLegacyPremium) {
+        nitroLevel = 1;
+    }
+    const hideOriginal = Boolean(obj.hideOriginal);
+    if (!selected.length && rawBoost === 0 && nitroLevel === 0 && !hideOriginal) {
+        return null;
+    }
+    return {
+        selected,
+        boostLevel: rawBoost,
+        nitroLevel,
+        hideOriginal
+    };
+}
+
+function normalizeProfileTheme(raw: unknown): ProfileThemeOverride | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return null;
+    }
+    const obj = raw as Partial<ProfileThemeOverride>;
+    const primaryColor = typeof obj.primaryColor === "number" && Number.isFinite(obj.primaryColor)
+        ? Math.max(0, Math.min(0xffffff, Math.floor(obj.primaryColor)))
+        : 0x5865f2;
+    const accentColor = typeof obj.accentColor === "number" && Number.isFinite(obj.accentColor)
+        ? Math.max(0, Math.min(0xffffff, Math.floor(obj.accentColor)))
+        : 0xeb459e;
+    const enabled = Boolean(obj.enabled);
+    if (!enabled) {
+        return null;
+    }
+    return {
+        enabled,
+        primaryColor,
+        accentColor
+    };
+}
+
+const validActivityTypes = new Set<number>([0, 1, 2, 3, 5]);
+
+function normalizeActivity(raw: unknown): CustomActivityOverride | null {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return null;
+    }
+    const obj = raw as Partial<CustomActivityOverride>;
+    const enabled = Boolean(obj.enabled);
+    const name = typeof obj.name === "string" ? obj.name.trim() : "";
+    const details = typeof obj.details === "string" ? obj.details.trim() : "";
+    const state = typeof obj.state === "string" ? obj.state.trim() : "";
+    const largeImage = typeof obj.largeImage === "string" ? obj.largeImage.trim() : "";
+    const largeText = typeof obj.largeText === "string" ? obj.largeText.trim() : "";
+    const streamUrl = typeof obj.streamUrl === "string" ? obj.streamUrl.trim() : "";
+    const showTimestamp = Boolean(obj.showTimestamp);
+    const type: CustomActivityType = validActivityTypes.has(Number(obj.type))
+        ? (Number(obj.type) as CustomActivityType)
+        : 0;
+    const startTimestamp = typeof obj.startTimestamp === "number" && Number.isFinite(obj.startTimestamp) && obj.startTimestamp > 0
+        ? Math.floor(obj.startTimestamp)
+        : undefined;
+
+    if (!enabled && !name && !details && !state && !largeImage && !largeText && !streamUrl && !showTimestamp) {
+        return null;
+    }
+
+    return {
+        enabled,
+        type,
+        name,
+        details,
+        state,
+        largeImage,
+        largeText: largeText || undefined,
+        streamUrl: streamUrl || undefined,
+        showTimestamp,
+        startTimestamp
+    };
+}
+
+export function sanitizeOverride(raw: Partial<UserOverride>): Partial<UserOverride> | null {
+    const clean: Partial<UserOverride> = {
+        ...raw,
+        displayNameStyles: raw.displayNameStyles
+            ? {
+                ...raw.displayNameStyles,
+                colors: Array.isArray(raw.displayNameStyles.colors)
+                    ? [...raw.displayNameStyles.colors]
+                    : []
+            }
+            : null,
+        profileTheme: normalizeProfileTheme(raw.profileTheme),
+        badges: normalizeBadges(raw.badges),
+        activity: normalizeActivity(raw.activity)
+    };
+
+    const hasAnyValue = Object.entries(clean).some(([key, value]) => {
+        if (key === "flags") return Boolean(value);
+        if (value == null || value === "") return false;
+        return true;
+    });
+
+    return hasAnyValue ? clean : null;
+}
 
 function normalizeOverrides(raw: unknown): Record<string, Partial<UserOverride>> {
     const clean: Record<string, Partial<UserOverride>> = {};
@@ -135,9 +349,39 @@ function normalizeOverrides(raw: unknown): Record<string, Partial<UserOverride>>
     }
 
     for (const [userId, override] of Object.entries(raw as Record<string, unknown>)) {
-        if (override && typeof override === "object" && !Array.isArray(override) && Object.values(override).some(Boolean)) {
-            clean[userId] = { ...(override as Partial<UserOverride>) };
+        if (override && typeof override === "object" && !Array.isArray(override)) {
+            const sanitized = sanitizeOverride(override as Partial<UserOverride>);
+            if (sanitized) {
+                clean[userId] = sanitized;
+            }
         }
+    }
+    return clean;
+}
+
+function normalizePresets(raw: unknown): EditSelfPreset[] {
+    if (!Array.isArray(raw)) {
+        return [];
+    }
+    const clean: EditSelfPreset[] = [];
+    const seen = new Set<string>();
+    for (const item of raw) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        const p = item as Partial<EditSelfPreset>;
+        const id = typeof p.id === "string" && p.id.trim() ? p.id.trim() : "";
+        const name = typeof p.name === "string" && p.name.trim() ? p.name.trim() : "";
+        if (!id || !name || seen.has(id)) continue;
+        const sanitized = p.override && typeof p.override === "object"
+            ? sanitizeOverride(p.override)
+            : null;
+        if (!sanitized) continue;
+        seen.add(id);
+        clean.push({
+            id,
+            name,
+            createdAt: typeof p.createdAt === "number" && Number.isFinite(p.createdAt) ? p.createdAt : Date.now(),
+            override: sanitized
+        });
     }
     return clean;
 }
@@ -153,6 +397,17 @@ function getOverridesCache(): Record<string, Partial<UserOverride>> {
     }
 
     return {};
+}
+
+function getPresetsCache(): EditSelfPreset[] {
+    if (presetsCache !== null) {
+        return presetsCache;
+    }
+    if (settings.pluginName) {
+        presetsCache = normalizePresets(settings.plain?.presets);
+        return presetsCache;
+    }
+    return [];
 }
 
 export function getDataVersion() {
@@ -181,7 +436,10 @@ export function refreshDiscordUI() {
         VoiceStateStore,
         ChannelRTCStore,
         SortedVoiceStateStore,
-        CollectiblesCategoryStore
+        CollectiblesCategoryStore,
+        BadgeDirectoryStore,
+        PresenceStore,
+        SelfPresenceStore
     ];
 
     for (const store of stores) {
@@ -226,6 +484,101 @@ export function loadUserOverrides(force = false) {
         });
 }
 
+export function loadPresets(force = false) {
+    if (force) {
+        loadingPresets = undefined;
+    }
+
+    getPresetsCache();
+
+    return loadingPresets ??= DataStore.get<EditSelfPreset[]>(PRESETS_DATASTORE_KEY)
+        .then(async stored => {
+            if (Array.isArray(stored)) {
+                const clean = normalizePresets(stored);
+                presetsCache = clean;
+                if (settings.pluginName) {
+                    settings.store.presets = [...clean];
+                }
+            } else {
+                const fallback = settings.pluginName ? normalizePresets(settings.plain?.presets) : [];
+                presetsCache = fallback;
+                if (fallback.length > 0) {
+                    await DataStore.set(PRESETS_DATASTORE_KEY, fallback).catch(error =>
+                        logger.error("Could not migrate presets to DataStore", error)
+                    );
+                }
+            }
+            bumpDataVersion();
+        })
+        .catch(error => {
+            loadingPresets = undefined;
+            logger.error("Could not load presets from DataStore", error);
+        });
+}
+
+export function getPresets(): EditSelfPreset[] {
+    return getPresetsCache();
+}
+
+export function usePresets(): EditSelfPreset[] {
+    try {
+        if (settings.pluginName) {
+            settings.use(["presets"]);
+        }
+        React.useSyncExternalStore(subscribeData, getDataVersion);
+        return getPresetsCache();
+    } catch (error) {
+        logger.error("Could not read presets", error);
+        return [];
+    }
+}
+
+export async function savePreset(name: string, override: UserOverride): Promise<EditSelfPreset> {
+    await loadPresets();
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+        throw new Error("Enter a name for the preset.");
+    }
+    const sanitized = sanitizeOverride(override);
+    if (!sanitized) {
+        throw new Error("Current look is empty. Customize at least one setting before saving a preset.");
+    }
+
+    const existing = [...getPresetsCache()];
+    const sameNameIdx = existing.findIndex(p => p.name.toLowerCase() === trimmedName.toLowerCase());
+    const entry: EditSelfPreset = {
+        id: sameNameIdx >= 0 ? existing[sameNameIdx].id : `preset_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        name: trimmedName,
+        createdAt: Date.now(),
+        override: sanitized
+    };
+
+    if (sameNameIdx >= 0) {
+        existing[sameNameIdx] = entry;
+    } else {
+        existing.unshift(entry);
+    }
+
+    presetsCache = existing;
+    if (settings.pluginName) {
+        settings.store.presets = [...existing];
+    }
+    await DataStore.set(PRESETS_DATASTORE_KEY, existing);
+    bumpDataVersion();
+    return entry;
+}
+
+export async function deletePreset(id: string): Promise<void> {
+    await loadPresets();
+    const next = getPresetsCache().filter(p => p.id !== id);
+    presetsCache = next;
+    if (settings.pluginName) {
+        settings.store.presets = [...next];
+    }
+    await DataStore.set(PRESETS_DATASTORE_KEY, next);
+    bumpDataVersion();
+}
+
 export function getUserOverride(userId?: string) {
     if (!userId) {
         return emptyOverride;
@@ -251,18 +604,9 @@ export async function saveUserOverride(userId: string, override: UserOverride) {
     await loadUserOverrides();
 
     const next = { ...getOverridesCache() };
-    if (Object.values(override).some(Boolean)) {
-        next[userId] = {
-            ...override,
-            displayNameStyles: override.displayNameStyles
-                ? {
-                    ...override.displayNameStyles,
-                    colors: Array.isArray(override.displayNameStyles.colors)
-                        ? [...override.displayNameStyles.colors]
-                        : []
-                }
-                : null
-        };
+    const sanitized = sanitizeOverride(override);
+    if (sanitized) {
+        next[userId] = sanitized;
     } else {
         delete next[userId];
     }

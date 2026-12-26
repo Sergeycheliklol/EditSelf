@@ -6,15 +6,18 @@
 
 import { isPluginEnabled } from "@api/PluginManager";
 import { Heading } from "@components/Heading";
-import { Button, Card, Divider, ErrorBoundary, Flex, FormSwitch, Paragraph } from "@components/index";
+import { Button, Card, Divider, ErrorBoundary, Flex, FormSwitch, Paragraph, Span } from "@components/index";
 import { classNameFactory } from "@utils/css";
 import { saveFile } from "@utils/web";
 import { RenderModalProps, User } from "@vencord/discord-types";
 import { ColorPicker, DisplayProfileUtils, IconUtils, loadUserSettingsModal, Modal, NavigationRouter, openModalLazy, Select, showToast, TabBar, TextInput, useEffect, useLayoutEffect, useRef, UserStore, useState } from "@webpack/common";
 
+import { ActivityEditor } from "./activityEditor";
+import { BadgesEditor } from "./badges";
 import { CosmeticsEditor } from "./cosmetics";
-import { emptyOverride, getUserOverride, hasFlag, logger, OverrideFlags, refreshDiscordUI, saveUserOverride, UserOverride, UserTag } from "./data";
+import { emptyOverride, getUserOverride, hasFlag, logger, OverrideFlags, ProfileThemeOverride, refreshDiscordUI, saveUserOverride, UserOverride, UserTag } from "./data";
 import { exportImages, getImages, ImageChanges, ImageKind, imageTypes, importImages, saveImageChanges, UserImages, validateImage } from "./images";
+import { PresetsEditor } from "./presets";
 import { TitleEditor } from "./titleEditor";
 
 const cl = classNameFactory("vc-editSelf-");
@@ -25,6 +28,9 @@ const tabs = [
     { id: "banner", label: "Banner" },
     { id: "profile", label: "Profile" },
     { id: "title", label: "Title" },
+    { id: "badges", label: "Badges" },
+    { id: "activity", label: "Activity" },
+    { id: "presets", label: "Presets" },
 ] as const;
 
 type Tab = typeof tabs[number]["id"];
@@ -44,8 +50,43 @@ const tagOptions = [
     { label: "Hide tag", value: "NONE" },
 ] satisfies { label: string; value: UserTag; }[];
 
+const PROFILE_THEME_PRESETS: Array<{ name: string; primary: number; accent: number; }> = [
+    { name: "Blurple", primary: 0x5865f2, accent: 0xeb459e },
+    { name: "Cyberpunk", primary: 0x160b2e, accent: 0xff2a85 },
+    { name: "Sunset", primary: 0xff6b35, accent: 0x6b1d57 },
+    { name: "Midnight", primary: 0x0b132b, accent: 0x3a506b },
+    { name: "Sakura", primary: 0xff9ebb, accent: 0x7b2cbf },
+    { name: "Emerald", primary: 0x0b3d2e, accent: 0x2ecc71 },
+    { name: "Crimson", primary: 0x2b0a12, accent: 0xe63946 },
+    { name: "Gold", primary: 0x2c1b07, accent: 0xf4a261 },
+];
+
 function errorMessage(error: unknown) {
     return error instanceof Error ? error.message : String(error);
+}
+
+function intToHex(color: number): string {
+    return `#${Math.max(0, Math.min(0xffffff, Math.floor(color))).toString(16).padStart(6, "0").toUpperCase()}`;
+}
+
+function detectImageFormatLabel(rawUrl: string): string | null {
+    const trimmed = rawUrl.trim();
+    if (!/^https?:\/\//i.test(trimmed)) return null;
+    try {
+        const parsed = new URL(trimmed);
+        const pathLower = parsed.pathname.toLowerCase();
+        const formatParam = (parsed.searchParams.get("format") || parsed.searchParams.get("fm") || "").toLowerCase();
+        const check = formatParam ? `.${formatParam}` : pathLower;
+        if (check.endsWith(".gif")) return "GIF (Animated)";
+        if (check.endsWith(".apng")) return "APNG (Animated)";
+        if (check.endsWith(".webp")) return "WEBP";
+        if (check.endsWith(".png")) return "PNG";
+        if (check.endsWith(".avif")) return "AVIF";
+        if (check.endsWith(".jpg") || check.endsWith(".jpeg")) return "JPEG";
+        return "Direct URL";
+    } catch {
+        return "Direct URL";
+    }
 }
 
 function FileButton({ label, accept, disabled, onSelect }: {
@@ -114,6 +155,143 @@ function ColorField({ label, value, disabled, onChange }: {
     );
 }
 
+function ProfileThemeEditor({
+    value,
+    disabled,
+    onChange
+}: {
+    value: ProfileThemeOverride | null;
+    disabled: boolean;
+    onChange(next: ProfileThemeOverride | null): void;
+}) {
+    const enabled = Boolean(value?.enabled);
+    const primaryColor = value?.primaryColor ?? 0x5865f2;
+    const accentColor = value?.accentColor ?? 0xeb459e;
+    const primaryHex = intToHex(primaryColor);
+    const accentHex = intToHex(accentColor);
+
+    function setColors(primary: number, accent: number, nextEnabled = true) {
+        if (!nextEnabled) {
+            onChange(null);
+            return;
+        }
+        onChange({
+            enabled: true,
+            primaryColor: primary,
+            accentColor: accent
+        });
+    }
+
+    return (
+        <section className={cl("section", "themeEditor")}>
+            <Heading>Profile Theme Colors (Nitro Gradient)</Heading>
+            <FormSwitch
+                title="Enable custom profile theme"
+                description="Apply a custom 2-color gradient background to your profile card (works without Nitro)."
+                disabled={disabled}
+                value={enabled}
+                onChange={next => setColors(primaryColor, accentColor, next)}
+                hideBorder
+            />
+
+            {enabled && (
+                <>
+                    <div
+                        className={cl("themePreviewBar")}
+                        style={{ background: `linear-gradient(135deg, ${primaryHex} 0%, ${accentHex} 100%)` }}
+                    >
+                        <Span size="xs" weight="semibold">Primary {primaryHex}</Span>
+                        <Span size="xs" weight="semibold">Accent {accentHex}</Span>
+                    </div>
+
+                    <div className={cl("themePickersGrid")}>
+                        <div className={cl("themePickerCard")}>
+                            <Span size="xs" weight="semibold">Primary Color</Span>
+                            <div className={cl("colourRow")}>
+                                <div className={cl("colourPicker", disabled && "disabled")}>
+                                    <ErrorBoundary noop={false}>
+                                        <ColorPicker
+                                            color={primaryColor}
+                                            showEyeDropper
+                                            onChange={next => {
+                                                if (!disabled && next != null) {
+                                                    setColors(next, accentColor, true);
+                                                }
+                                            }}
+                                        />
+                                    </ErrorBoundary>
+                                </div>
+                                <Paragraph size="sm" className={cl("colourValue")}>
+                                    {primaryHex}
+                                </Paragraph>
+                            </div>
+                        </div>
+
+                        <div className={cl("themePickerCard")}>
+                            <Span size="xs" weight="semibold">Accent Color</Span>
+                            <div className={cl("colourRow")}>
+                                <div className={cl("colourPicker", disabled && "disabled")}>
+                                    <ErrorBoundary noop={false}>
+                                        <ColorPicker
+                                            color={accentColor}
+                                            showEyeDropper
+                                            onChange={next => {
+                                                if (!disabled && next != null) {
+                                                    setColors(primaryColor, next, true);
+                                                }
+                                            }}
+                                        />
+                                    </ErrorBoundary>
+                                </div>
+                                <Paragraph size="sm" className={cl("colourValue")}>
+                                    {accentHex}
+                                </Paragraph>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className={cl("themePresetsRow")}>
+                        {PROFILE_THEME_PRESETS.map(preset => (
+                            <button
+                                key={preset.name}
+                                type="button"
+                                disabled={disabled}
+                                className={cl("themePresetChip")}
+                                onClick={() => setColors(preset.primary, preset.accent, true)}
+                            >
+                                <span
+                                    className={cl("themePresetSwatch")}
+                                    style={{ background: `linear-gradient(135deg, ${intToHex(preset.primary)}, ${intToHex(preset.accent)})` }}
+                                />
+                                <span>{preset.name}</span>
+                            </button>
+                        ))}
+                    </div>
+
+                    <Flex gap="8px">
+                        <Button
+                            variant="secondary"
+                            size="small"
+                            disabled={disabled}
+                            onClick={() => setColors(accentColor, primaryColor, true)}
+                        >
+                            Swap Colors
+                        </Button>
+                        <Button
+                            variant="secondary"
+                            size="small"
+                            disabled={disabled}
+                            onClick={() => onChange(null)}
+                        >
+                            Reset Theme
+                        </Button>
+                    </Flex>
+                </>
+            )}
+        </section>
+    );
+}
+
 function ImageEditor({ kind, image, url, placeholder, fallbackColor, onFile, onUrl, onReset, disabled }: {
     kind: ImageKind;
     image?: Blob;
@@ -126,6 +304,8 @@ function ImageEditor({ kind, image, url, placeholder, fallbackColor, onFile, onU
     disabled: boolean;
 }) {
     const [preview, setPreview] = useState<{ blob: Blob; src: string; }>();
+    const [urlLoadError, setUrlLoadError] = useState(false);
+
     useLayoutEffect(() => {
         if (!image) {
             setPreview(undefined);
@@ -136,9 +316,16 @@ function ImageEditor({ kind, image, url, placeholder, fallbackColor, onFile, onU
         return () => URL.revokeObjectURL(src);
     }, [image]);
 
+    const trimmedUrl = url.trim();
+    useEffect(() => {
+        setUrlLoadError(false);
+    }, [trimmedUrl]);
+
+    const formatLabel = !image ? detectImageFormatLabel(trimmedUrl) : "Local File";
     const src = image
         ? (preview?.blob === image ? preview.src : undefined)
-        : url.trim() || placeholder;
+        : (trimmedUrl || placeholder);
+
     const buttons = (
         <Flex gap="8px">
             <FileButton label="Choose Image" accept={imageTypes} disabled={disabled} onSelect={onFile} />
@@ -150,29 +337,56 @@ function ImageEditor({ kind, image, url, placeholder, fallbackColor, onFile, onU
 
     return (
         <section className={cl("section")}>
-            <Heading>{kind === "avatar" ? "Avatar Image" : "Banner Image"}</Heading>
+            <div className={cl("urlMetaRow")}>
+                <Heading>{kind === "avatar" ? "Avatar Image" : "Banner Image"}</Heading>
+                {formatLabel && <span className={cl("formatChip")}>{formatLabel}</span>}
+            </div>
             {kind === "avatar" ? (
                 <div className={cl("avatarRow")}>
-                    {src && <img key={src} src={src} className={cl("preview", "avatar")} alt="avatar preview" />}
+                    {src && (
+                        <img
+                            key={src}
+                            src={src}
+                            className={cl("preview", "avatar")}
+                            alt="avatar preview"
+                            onError={() => { if (!image && trimmedUrl) setUrlLoadError(true); }}
+                        />
+                    )}
                     {buttons}
                 </div>
             ) : (
                 <>
                     {src ? (
-                        <img key={src} src={src} className={cl("preview", "banner")} alt="banner preview" />
+                        <img
+                            key={src}
+                            src={src}
+                            className={cl("preview", "banner")}
+                            alt="banner preview"
+                            onError={() => { if (!image && trimmedUrl) setUrlLoadError(true); }}
+                        />
                     ) : fallbackColor ? (
                         <div className={cl("preview", "banner")} style={{ backgroundColor: `#${fallbackColor}` }} />
                     ) : null}
                     {buttons}
                 </>
             )}
-            <TextInput
-                aria-label={`${kind} image URL`}
-                placeholder={`Optional ${kind} URL`}
-                value={url}
-                disabled={disabled || Boolean(image)}
-                onChange={onUrl}
-            />
+            <div className={cl("urlFieldWrap")}>
+                <TextInput
+                    aria-label={`${kind} image URL`}
+                    placeholder={`Direct ${kind} URL (.gif, .webp, .png, .apng) — no download required`}
+                    value={url}
+                    disabled={disabled}
+                    onChange={onUrl}
+                />
+                <Paragraph size="xs" className={cl("description")}>
+                    Paste a direct link to an animated .gif, .webp, .apng, or static .png image. Pasting a URL switches from a local file automatically.
+                </Paragraph>
+                {urlLoadError && !image && trimmedUrl && (
+                    <Paragraph size="xs" className={cl("urlErrorText")}>
+                        Could not preview this URL. Check that it points directly to an image file.
+                    </Paragraph>
+                )}
+            </div>
         </section>
     );
 }
@@ -249,6 +463,21 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
             }
         }
 
+        if (next.activity) {
+            const largeImg = next.activity.largeImage.trim();
+            if (largeImg && !/^https?:\/\//i.test(largeImg)) {
+                setError({ tab: "activity", message: "Activity Large Image URL must start with http:// or https://." });
+                setTab("activity");
+                return false;
+            }
+            const streamUrl = next.activity.streamUrl?.trim();
+            if (streamUrl && !/^https?:\/\//i.test(streamUrl)) {
+                setError({ tab: "activity", message: "Stream URL must start with http:// or https://." });
+                setTab("activity");
+                return false;
+            }
+        }
+
         setBusy(true);
         setError(undefined);
         try {
@@ -269,6 +498,8 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
             setBusy(false);
         }
     }
+
+    const activeAvatarPreview = override.avatarUrl.trim() || user.getAvatarURL();
 
     function renderTab() {
         switch (tab) {
@@ -337,7 +568,14 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                                 fallbackColor={tab === "banner" ? override.bannerColor : undefined}
                                 disabled={busy}
                                 onFile={file => selectImage(tab, file)}
-                                onUrl={value => setField(urlKey, value)}
+                                onUrl={value => {
+                                    // Direct URL takes precedence over a previously uploaded local blob without downloading.
+                                    if (value.trim() && (images[tab] || changes[tab])) {
+                                        setChanges(prev => ({ ...prev, [tab]: null }));
+                                    }
+                                    setField(urlKey, value);
+                                    setError(undefined);
+                                }}
                                 onReset={() => {
                                     setChanges(changes => ({ ...changes, [tab]: null }));
                                     setField(urlKey, "");
@@ -382,9 +620,17 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                         </section>
                         <Divider />
                         <ErrorBoundary noop={false}>
+                            <ProfileThemeEditor
+                                value={override.profileTheme}
+                                disabled={busy}
+                                onChange={next => setField("profileTheme", next)}
+                            />
+                        </ErrorBoundary>
+                        <Divider />
+                        <ErrorBoundary noop={false}>
                             <CosmeticsEditor
                                 cosmetics={override}
-                                userAvatarUrl={user.getAvatarURL()}
+                                userAvatarUrl={activeAvatarPreview}
                                 onSelect={setField}
                                 onError={message => setError(message ? { tab: "profile", message } : undefined)}
                                 onOpenShop={async () => {
@@ -416,16 +662,77 @@ function EditModal({ user, modalProps }: { user: User; modalProps: RenderModalPr
                         <TitleEditor
                             value={override.displayNameStyles}
                             previewName={override.username.trim() || user.globalName || user.username}
-                            userAvatarUrl={user.getAvatarURL()}
+                            userAvatarUrl={activeAvatarPreview}
                             busy={busy}
                             onChange={next => setField("displayNameStyles", next)}
+                        />
+                    </ErrorBoundary>
+                );
+            case "badges":
+                return (
+                    <ErrorBoundary noop={false}>
+                        <BadgesEditor
+                            value={override.badges}
+                            previewName={override.username.trim() || user.globalName || user.username}
+                            userAvatarUrl={activeAvatarPreview}
+                            busy={busy}
+                            onChange={next => setField("badges", next)}
+                        />
+                    </ErrorBoundary>
+                );
+            case "activity":
+                return (
+                    <ErrorBoundary noop={false}>
+                        <ActivityEditor
+                            userId={user.id}
+                            value={override.activity}
+                            busy={busy}
+                            onChange={next => setField("activity", next)}
+                        />
+                    </ErrorBoundary>
+                );
+            case "presets":
+                return (
+                    <ErrorBoundary noop={false}>
+                        <PresetsEditor
+                            currentOverride={override}
+                            busy={busy}
+                            onError={message => setError(message ? { tab: "presets", message } : undefined)}
+                            onApplyLook={async (nextOverride, sourceLabel) => {
+                                setBusy(true);
+                                try {
+                                    const imgUpdates: ImageChanges = {};
+                                    if (nextOverride.avatarUrl && (images.avatar || changes.avatar)) {
+                                        imgUpdates.avatar = null;
+                                    }
+                                    if (nextOverride.bannerUrl && (images.banner || changes.banner)) {
+                                        imgUpdates.banner = null;
+                                    }
+                                    if (Object.keys(imgUpdates).length) {
+                                        await saveImageChanges(new Map([[user.id, imgUpdates]]));
+                                        setImages(prev => {
+                                            const copy = { ...prev };
+                                            if (imgUpdates.avatar === null) delete copy.avatar;
+                                            if (imgUpdates.banner === null) delete copy.banner;
+                                            return copy;
+                                        });
+                                        setChanges(prev => ({ ...prev, ...imgUpdates }));
+                                    }
+                                    setOverride(nextOverride);
+                                    await saveUserOverride(user.id, nextOverride);
+                                    refreshDiscordUI();
+                                    showToast({ text: `${sourceLabel} applied!`, variant: "success" });
+                                } finally {
+                                    setBusy(false);
+                                }
+                            }}
                         />
                     </ErrorBoundary>
                 );
         }
     }
 
-    const guildOption = tab === "profile" || tab === "title" ? undefined : guildOptions[tab];
+    const guildOption = tab === "name" || tab === "avatar" || tab === "banner" ? guildOptions[tab] : undefined;
     const disableGuildOptions = tab === "avatar" && hasFlag(override.flags, OverrideFlags.UseDefaultAvatar);
     const notice = error && (!error.tab || error.tab === tab)
         ? { message: error.message, type: "critical", role: "alert" }
@@ -540,7 +847,7 @@ export function SettingsAbout() {
             <section className={cl("section")}>
                 <Heading>Your Account</Heading>
                 <Paragraph>
-                    Customize your own display name, colour, avatar, banner, pronouns, message tag, and profile cosmetics locally. You can also right-click your account panel in the bottom-left corner or right-click yourself in chat/member list.
+                    Customize your own display name, styles, avatar, banner, profile theme colors, badges, rich presence activity, pronouns, message tag, and shop cosmetics locally. Right-click your account panel in the bottom-left corner or yourself in chat/member list.
                 </Paragraph>
                 <Flex>
                     <Button

@@ -11,8 +11,8 @@ using System.Threading;
 [assembly: AssemblyTitle("EditSelf Installer")]
 [assembly: AssemblyDescription("Standalone Windows installer for the EditSelf Discord plugin (Vencord & Equicord)")]
 [assembly: AssemblyProduct("EditSelf")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace EditSelfInstaller
 {
@@ -31,7 +31,7 @@ namespace EditSelfInstaller
     internal static class Program
     {
         private const string ResourceName = "EditSelfInstaller.payload.zip";
-        private const string VersionString = "v1.0.1";
+        private const string VersionString = "v1.1.0";
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool SetConsoleTitleW(string lpConsoleTitle);

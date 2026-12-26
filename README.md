@@ -1,6 +1,6 @@
 # EditSelf
 
-Пользовательский плагин для **Equicord / Vencord** (Desktop), который позволяет локально кастомизировать **свой собственный профиль** (и любых других пользователей) в Discord: имя, стиль отображаемого имени (шрифт, свечение Neon, градиент и др.), аватар, баннер, украшения из встроенного каталога магазина Discord, рамки профиля, таблички и отображение в голосовых звонках.
+Пользовательский плагин для **Equicord / Vencord** (Desktop), который позволяет локально кастомизировать **свой собственный профиль** (и любых других пользователей) в Discord: имя, стиль отображаемого имени (шрифт, свечение Neon, градиент и др.), прямые ссылки на анимированные аватар и баннер, двухцветную тему профиля (Nitro Gradient), значки с эволюцией подписки Nitro и бустов, локальный Custom Rich Presence, косметику из встроенного каталога магазина Discord, пресеты образов с обменом по Base64-кодам и отображение в голосовых звонках.
 
 Все изменения применяются **локально** (видны только вам в вашем клиенте) и надёжно сохраняются после перезапуска Discord.
 
@@ -23,18 +23,29 @@
   - Подбор одного или двух цветов (пресеты + пипетка), опция **Override server role colours**;
   - Полное отображение стиля с эффектами (свечение, градиент, обводка, тень) по всему Discord: в сообщениях чата (ЛС и серверы), профиле, списке участников и панели аккаунта.
 - **Аватар и баннер (`Avatar` / `Banner`):**
-  - Загрузка локальных изображений (хранятся в IndexedDB `VencordEditSelf`) или вставка URL, поддержка гифок/анимаций, переключение на дефолтный аватар Discord и цвет баннера;
-  - Экспорт и импорт резервных копий локальных аватаров и баннеров в настройках плагина.
-- **Косметика профиля и визуальный каталог магазина (`Profile` → `Pick From Shop`):**
-  - Поддержка всех 4 типов косметики: **Avatar Decoration**, **Profile Effect**, **Nameplate** и **Profile Frame** (с нативным рендером `ProfileFramePreview` и `ProfileFrameRecord` в каталоге и на профиле);
+  - Поддержка **прямых URL-ссылок** на анимированные и статичные изображения (`.gif`, `.webp`, `.png`, `.apng`) напрямую без скачивания на диск (с живым предпросмотром, определением формата и автоматическим переключением с локального файла);
+  - Загрузка локальных файлов (хранятся в IndexedDB `VencordEditSelf`), переключение на дефолтный аватар Discord, цвет баннера, а также экспорт и импорт резервных копий изображений.
+- **Тема профиля, косметика и визуальный каталог магазина (`Profile`):**
+  - **Profile Theme Colors (Nitro Gradient):** два пикера цвета (**Primary Color** + **Accent Color**), пресеты градиентов и кнопка обмена цветов — работает даже на аккаунтах без Nitro;
+  - Поддержка всех 4 типов косметики: **Avatar Decoration**, **Profile Effect**, **Nameplate** и **Profile Frame** (с нативным рендером `ProfileFramePreview` и `ProfileFrameRecord`);
   - Встроенное окно **Pick From Shop** с поиском, вкладками по категориям, предпросмотром и выбором строго одного предмета в каждой категории (повторный клик снимает предмет);
-  - Кнопка **Apply in EditSelf** прямо внутри карточек и контекстного меню встроенного магазина Discord (`/shop`), а также копирование косметики по User ID или ссылке/SKU;
-  - Изоляция превью: выбранные украшения не ломают иконки в стандартном меню выбора украшений Discord.
+  - Кнопка **Apply in EditSelf** прямо внутри карточек и контекстного меню встроенного магазина Discord (`/shop`), копирование косметики по User ID или ссылке/SKU и изоляция превью в стандартном меню украшений.
+- **Значки профиля и эволюция Nitro (`Badges`):**
+  - **Nitro Subscription Tenure:** сетка эволюции подписки Nitro (`Off`, `Nitro`, `1m` Bronze, `3m` Silver, `6m` Gold, `1y` Platinum, `2y` Diamond, `3y` Emerald, `5y` Ruby, `6y+` Opal) с официальными иконками и тултипом «Подписчик Nitro с ...»;
+  - **Server Boosting Level:** выбор уровня буста сервера (`1m`, `2m`, `3m`, `6m`, `9m`, `12m`, `15m`, `18m`, `24m`) с официальными иконками;
+  - **Сетка стандартных значков Discord:** Early Supporter, HypeSquad Bravery / Brilliance / Balance / Events, Bug Hunter Lv.1 / Lv.2, Active Developer, Early Verified Bot Developer, Discord Staff, Partner, Moderator Programs Alumni, Orbs Apprentice, Completed a Quest, Legacy Username, Supports Commands;
+  - **Синхронизация меню «Персонализируйте значки»:** переключатель **Hide original Discord badges** синхронизирует и карточку профиля, и стандартное окно `BadgeDirectoryStore`, а выбранный уровень Nitro локально разблокирует перестановку значков и убирает Nitro-баннер.
+- **Локальный Custom Rich Presence (`Activity`):**
+  - Настройка локального статуса активности в своём профиле: выбор типа (`Playing`, `Streaming`, `Listening`, `Watching`, `Competing`), название, верхняя строка (`details`), нижняя строка (`state`), прямая ссылка на картинку (`largeImage` — рендерится локально без Discord API и Application ID) и живой таймер времени;
+  - Патчит `PresenceStore` и `SelfPresenceStore` строго по `userId`, не затрагивая реальные статусы других пользователей.
+- **Пресеты и обмен образами (`Presets`):**
+  - Сохранение текущего образа под своим именем (**Save Current Look**), применение в 1 клик (**Apply**) и удаление (**Delete**);
+  - **Copy Preset Code** копирует компактный Base64-код образа (`ES1:...`) в буфер обмена, а **Import from Code** позволяет вставить код и сразу применить все настройки.
 - **Голосовые каналы и звонки:**
-  - Кастомные аватар, украшение аватара и имя отображаются на плитках участников в звонках и голосовых каналах;
+  - Кастомные аватар, украшение аватара и имя отображаются на плитках участников в звонках;
   - Зелёная рамка речи работает строго от реального микрофона, а анимация украшения аватара в звонке проигрывается только во время речи.
 - **Сохранение после перезапуска:**
-  - Все настройки и косметика хранятся через `@api/DataStore` (`EditSelf_Users`), изображения — в IndexedDB (`VencordEditSelf`), с автоматической подгрузкой рамок и перерисовкой UI при старте клиента.
+  - Все настройки, значки, тема, активность и пресеты хранятся в `@api/DataStore` (`EditSelf_Users` и `EditSelf_Presets`), изображения — в IndexedDB (`VencordEditSelf`), с автоматической подгрузкой при старте клиента.
 
 > **Важно:**
 > - Отключите встроенный плагин **EditUsers** при использовании **EditSelf**, чтобы их вебпак-патчи не конфликтовали.
@@ -63,7 +74,7 @@
 
 ## Установка для разработчиков (сборка из исходников)
 
-1. Клонируйте репозиторий в папку `src/userplugins/editSelf` внутри вашего локального **Equicord** (или **Vencord**):
+1. Клонируйте репозиторий в папку `src/userplugins/editSelf` внутри вашего локального **Equicord** или **Vencord**:
    ```bash
    git clone https://github.com/Sergeycheliklol/EditSelf.git src/userplugins/editSelf
    ```
@@ -80,27 +91,28 @@
 
 ## English
 
-**EditSelf** is a custom **Equicord / Vencord** (Desktop) userplugin that lets you locally customize **your own Discord profile** (as well as any other user): display name, Display Name Styles (fonts + effects), avatar, banner, pronouns, message tags, shop cosmetics, profile frames, and voice call tiles.
+**EditSelf** is a feature-rich **Equicord / Vencord** (Desktop) userplugin that lets you locally customize **your own Discord profile** (as well as any other user): display name, Display Name Styles (fonts + effects), direct animated avatar & banner URLs, 2-color Nitro profile themes, custom profile badges with Nitro tenure evolution, local Custom Rich Presence activity, visual shop cosmetics, shareable Base64 presets, and voice call tiles.
 
 All changes are **client-side (local only)** and persist across Discord restarts.
 
 ### Features
 
-- **Edit your own profile directly:**
-  - Right-click your bottom-left account panel → **Edit Self** (works standalone and with `AccountPanelServerProfile`);
-  - Right-click yourself in chat or the member list → **Edit User**;
-  - Right-click your avatar in **User Settings → Profiles** → **Edit Self**;
-  - Click **Edit My Profile** in the **EditSelf** plugin settings.
+- **Edit your own profile directly:** Right-click your bottom-left account panel → **Edit Self**, right-click yourself in chat/member list → **Edit User**, right-click your avatar in **User Settings → Profiles**, or use **Edit My Profile** in plugin settings.
 - **Display Name & Colour (`Display Name`):** Custom display name, username colour, role colour override, and server nickname controls.
-- **Display Name Styles (`Title`):** Interactive preview cards for all Discord fonts (`gg sans`, `Tempo`, `Sakura`, `Jellybean`, `Modern`, `Medieval`, `8Bit`, `Vampyre`, `Monkey Bars`, `Mainframe`, `Headbang`, `Journal`) and effects (`Solid`, `Gradient`, `Neon`, `Toon`, `Pop`, `Glow`, `Prism`, `Gummy`), single & dual colour pickers, and full effect rendering in chat messages (servers & DMs), profiles, member list, and account panel.
-- **Avatar & Banner (`Avatar` / `Banner`):** Upload local images (stored in IndexedDB `VencordEditSelf`) or paste URLs, set banner colour, and export/import local image backups.
-- **Profile Cosmetics & Visual Shop Picker (`Profile` → `Pick From Shop`):**
-  - Supports **Avatar Decorations**, **Profile Effects**, **Nameplates**, and **Profile Frames** (using Discord's native `ProfileFramePreview` & `ProfileFrameRecord` rendering);
-  - Searchable **Pick From Shop** visual catalog with single-slot selection per category and click-to-toggle removal;
-  - Native **Apply in EditSelf** button inside Discord Shop product modals and card right-click context menus, plus SKU link input and copy-from-user;
-  - Properly scoped so your equipped decoration never leaks into Discord's decoration picker previews.
-- **Voice Channels & Calls:** Displays custom avatar, decoration, and display name on voice/video call tiles, preserving Discord's real speaking ring and binding voice decoration animation strictly to active speech.
-- **Persistence:** Settings and cosmetics persist via `@api/DataStore` (`EditSelf_Users`) and images via IndexedDB (`VencordEditSelf`) with automatic preload on client startup.
+- **Display Name Styles (`Title`):** All Discord fonts and effects (`Solid`, `Gradient`, `Neon`, `Toon`, `Pop`, `Glow`, `Prism`, `Gummy`) with interactive previews, colour pickers, and full effect rendering in chat messages (servers & DMs), profiles, member list, and account panel.
+- **Direct Animated Avatar & Banner URLs (`Avatar` / `Banner`):** Paste direct `.gif`, `.webp`, `.png`, or `.apng` image URLs without downloading to disk (live animated preview + format detection), or upload local files (IndexedDB `VencordEditSelf`) with backup export/import.
+- **Profile Theme Colors & Shop Cosmetics (`Profile`):**
+  - **2-color Nitro Profile Theme Gradient** (`Primary Color` + `Accent Color`, quick presets, works even without Nitro);
+  - **Avatar Decorations**, **Profile Effects**, **Nameplates**, and **Profile Frames** (native `ProfileFramePreview` & `ProfileFrameRecord`);
+  - Searchable **Pick From Shop** visual catalog, native **Apply in EditSelf** button in Discord's `/shop`, SKU input, and copy-from-user.
+- **Profile Badges & Nitro Tenure Evolution (`Badges`):**
+  - **Nitro Subscription Tenure** grid (`Off`, `Nitro`, `1m` Bronze, `3m` Silver, `6m` Gold, `1y` Platinum, `2y` Diamond, `3y` Emerald, `5y` Ruby, `6y+` Opal) with official icons and subscriber date tooltips;
+  - **Server Boosting Levels (`1m`–`24m`)** and 16 official Discord badges (Early Supporter, HypeSquad Houses/Events, Bug Hunter 1/2, Active Developer, Verified Bot Dev, Staff, Partner, Moderator Alumni, Orbs Apprentice, Quest Completed, Legacy Username, Supports Commands);
+  - Syncs with Discord's **Customize Badges** modal (`BadgeDirectoryStore`), supports **Hide original Discord badges**, and locally unlocks badge reordering when a Nitro tier is selected.
+- **Local Custom Rich Presence (`Activity`):** Configure local profile activity (`Playing`, `Streaming`, `Listening`, `Watching`, `Competing`), name, details, state, direct `largeImage` URL (rendered locally with zero API calls), and live elapsed timer without touching other users' statuses.
+- **Presets & Shareable Base64 Codes (`Presets`):** Save full profile looks (**Save Current Look**), 1-click **Apply**, **Delete**, **Copy Preset Code** (`ES1:...` compact Base64), and **Import from Code**.
+- **Voice Channels & Calls:** Custom avatar, decoration, and name on voice/video tiles with real speaking-ring detection and speech-bound decoration animation.
+- **Persistence:** Settings, badges, themes, activities, and presets persist via `@api/DataStore` (`EditSelf_Users`, `EditSelf_Presets`) and local images via IndexedDB (`VencordEditSelf`).
 
 > **Notes:**
 > - Disable the built-in **EditUsers** plugin while using **EditSelf** to prevent patch conflicts.
@@ -119,8 +131,7 @@ No Node.js, Git, Python, or manual building required — clean standalone **Venc
 4. Right-click your account panel in the bottom-left corner → **Edit Self**.
 
 > Choose **`[3]`** inside `EditSelfInstaller.exe` (or run `EditSelfInstaller.exe --uninstall`) to restore vanilla Discord.  
-> CLI flags: `--vencord`, `--equicord`, `--uninstall`, `--branch stable|ptb|canary|auto`, `--no-launch`, `--no-pause`, `--verify`, `--help`.  
-> Manual packages (`EditSelf-Equicord-Release.zip`, `desktop.asar`, `equibop.asar`) are also attached to the release.
+> CLI flags: `--vencord`, `--equicord`, `--uninstall`, `--branch stable|ptb|canary|auto`, `--no-launch`, `--no-pause`, `--verify`, `--help`.
 
 ### Developer Installation (Build From Source)
 
@@ -136,4 +147,4 @@ Enable **EditSelf** (and disable **EditUsers**) in **User Settings → Equicord/
 
 ## Лицензия / License
 
-GPL-3.0-or-later — based on Vencord's `EditUsers` plugin with extensive self-customization, shop catalog, display name styles, profile frames, and voice tile enhancements.
+GPL-3.0-or-later — based on Vencord's `EditUsers` plugin with extensive self-customization, badges & Nitro evolution, profile themes, local Rich Presence, shareable presets, shop catalog, display name styles, profile frames, and voice tile enhancements.

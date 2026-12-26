@@ -14,9 +14,9 @@ export type ImageKind = "avatar" | "banner";
 export type UserImages = Partial<Record<ImageKind, Blob>>;
 export type ImageChanges = Partial<Record<ImageKind, Blob | null>>;
 
-export const imageTypes = "image/png,image/jpeg,image/gif,image/webp,image/avif";
+export const imageTypes = "image/png,image/apng,image/jpeg,image/gif,image/webp,image/avif";
 const maxImageSize = 10 * 1024 * 1024;
-const dataUrlPattern = /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/]+={0,2}$/;
+const dataUrlPattern = /^data:image\/(?:png|apng|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/]+={0,2}$/;
 const imageKinds = ["avatar", "banner"] as const;
 let store: DataStore.UseStore;
 let loadingImages: Promise<void> | undefined;
@@ -162,7 +162,7 @@ export async function saveImageChanges(changes: ReadonlyMap<string, ImageChanges
 
 export async function validateImage(blob: Blob) {
     if (!imageTypes.split(",").includes(blob.type) || !blob.size) {
-        throw new Error("Choose a PNG, JPEG, GIF, WebP, or AVIF image.");
+        throw new Error("Choose a PNG, APNG, JPEG, GIF, WebP, or AVIF image.");
     }
     if (blob.size > maxImageSize) {
         throw new Error("Images must be 10 MB or smaller.");
