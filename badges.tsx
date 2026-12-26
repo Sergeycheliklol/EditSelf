@@ -42,8 +42,10 @@ export interface NitroTenureBadgeDef extends DiscordBadgeDef {
     shortLabel: string;
     tierName: string;
     tierNameRu: string;
+    labelRu: string;
     months: number;
     glowColor?: string;
+    matchTokens: string[];
 }
 
 export interface ProgressiveTierDef {
@@ -128,23 +130,27 @@ export const NITRO_TENURE_BADGES: NitroTenureBadgeDef[] = [
     {
         level: 1,
         shortLabel: "Nitro",
-        tierName: "Classic Nitro",
-        tierNameRu: "Nitro",
+        tierName: "Starter (0–1m)",
+        tierNameRu: "Начальный (0–1 мес.)",
+        labelRu: "Начальный (0–1 мес.)",
         months: 0,
         id: "premium",
-        label: "Discord Nitro",
+        label: "Nitro Starter (0–1 Month)",
         description: "Discord Nitro",
         icon: "2ba85e8026a8614b640c2837bcdfe21b",
-        iconSrc: badgeCdn("2ba85e8026a8614b640c2837bcdfe21b"),
+        iconSrc: contentSvg("f61ddf640d11d9bdfaf9de265eb862edf28986b659e545f293b54adf229433af"),
         directoryBadgeId: 1,
         rarity: 1,
+        glowColor: "#65759e",
+        matchTokens: ["starter", "initial", "base", "начальн"],
         link: "https://discord.com/settings/premium"
     },
     {
         level: 2,
         shortLabel: "1m",
-        tierName: "Bronze",
-        tierNameRu: "Бронза",
+        tierName: "Bronze (1m)",
+        tierNameRu: "Бронза (1 мес.)",
+        labelRu: "Бронза (1 месяц)",
         months: 1,
         id: "premium_tenure_1_month_v2",
         label: "Nitro Bronze (1 Month)",
@@ -154,13 +160,15 @@ export const NITRO_TENURE_BADGES: NitroTenureBadgeDef[] = [
         directoryBadgeId: 1,
         rarity: 1,
         glowColor: "#b54913",
+        matchTokens: ["bronze", "бронз"],
         link: "https://discord.com/settings/premium"
     },
     {
         level: 3,
         shortLabel: "3m",
-        tierName: "Silver",
-        tierNameRu: "Серебро",
+        tierName: "Silver (3m)",
+        tierNameRu: "Серебро (3 мес.)",
+        labelRu: "Серебро (3 месяца)",
         months: 3,
         id: "premium_tenure_3_month_v2",
         label: "Nitro Silver (3 Months)",
@@ -170,13 +178,15 @@ export const NITRO_TENURE_BADGES: NitroTenureBadgeDef[] = [
         directoryBadgeId: 1,
         rarity: 1,
         glowColor: "#9e9e9e",
+        matchTokens: ["silver", "серебр"],
         link: "https://discord.com/settings/premium"
     },
     {
         level: 4,
         shortLabel: "6m",
-        tierName: "Gold",
-        tierNameRu: "Золото",
+        tierName: "Gold (6m)",
+        tierNameRu: "Золото (6 мес.)",
+        labelRu: "Золото (6 месяцев)",
         months: 6,
         id: "premium_tenure_6_month_v2",
         label: "Nitro Gold (6 Months)",
@@ -186,13 +196,15 @@ export const NITRO_TENURE_BADGES: NitroTenureBadgeDef[] = [
         directoryBadgeId: 1,
         rarity: 2,
         glowColor: "#ffa813",
+        matchTokens: ["gold", "золот"],
         link: "https://discord.com/settings/premium"
     },
     {
         level: 5,
         shortLabel: "1y",
-        tierName: "Platinum",
-        tierNameRu: "Платина",
+        tierName: "Platinum (1y)",
+        tierNameRu: "Платина (1 год)",
+        labelRu: "Платина (1 год)",
         months: 12,
         id: "premium_tenure_12_month_v2",
         label: "Nitro Platinum (1 Year)",
@@ -202,13 +214,15 @@ export const NITRO_TENURE_BADGES: NitroTenureBadgeDef[] = [
         directoryBadgeId: 1,
         rarity: 2,
         glowColor: "#5eacc2",
+        matchTokens: ["platinum", "платин"],
         link: "https://discord.com/settings/premium"
     },
     {
         level: 6,
         shortLabel: "2y",
-        tierName: "Diamond",
-        tierNameRu: "Бриллиант",
+        tierName: "Diamond (2y)",
+        tierNameRu: "Алмаз (2 года)",
+        labelRu: "Алмаз (2 года)",
         months: 24,
         id: "premium_tenure_24_month_v2",
         label: "Nitro Diamond (2 Years)",
@@ -218,13 +232,15 @@ export const NITRO_TENURE_BADGES: NitroTenureBadgeDef[] = [
         directoryBadgeId: 1,
         rarity: 3,
         glowColor: "#6d5cf2",
+        matchTokens: ["diamond", "алмаз", "бриллиант"],
         link: "https://discord.com/settings/premium"
     },
     {
         level: 7,
         shortLabel: "3y",
-        tierName: "Emerald",
-        tierNameRu: "Изумруд",
+        tierName: "Emerald (3y)",
+        tierNameRu: "Изумруд (3 года)",
+        labelRu: "Изумруд (3 года)",
         months: 36,
         id: "premium_tenure_36_month_v2",
         label: "Nitro Emerald (3 Years)",
@@ -234,13 +250,15 @@ export const NITRO_TENURE_BADGES: NitroTenureBadgeDef[] = [
         directoryBadgeId: 1,
         rarity: 3,
         glowColor: "#32c102",
+        matchTokens: ["emerald", "изумруд"],
         link: "https://discord.com/settings/premium"
     },
     {
         level: 8,
         shortLabel: "5y",
-        tierName: "Ruby",
-        tierNameRu: "Рубин",
+        tierName: "Ruby (5y)",
+        tierNameRu: "Рубин (5 лет)",
+        labelRu: "Рубин (5 лет)",
         months: 60,
         id: "premium_tenure_60_month_v2",
         label: "Nitro Ruby (5 Years)",
@@ -249,14 +267,16 @@ export const NITRO_TENURE_BADGES: NitroTenureBadgeDef[] = [
         iconSrc: badgeCdn("cd5e2cfd9d7f27a8cdcd3e8a8d5dc9f4"),
         directoryBadgeId: 1,
         rarity: 5,
-        glowColor: "#f29cc3",
+        glowColor: "#e83068",
+        matchTokens: ["ruby", "рубин"],
         link: "https://discord.com/settings/premium"
     },
     {
         level: 9,
         shortLabel: "6y+",
-        tierName: "Opal",
-        tierNameRu: "Опал",
+        tierName: "Opal (6y+)",
+        tierNameRu: "Опал (6+ лет)",
+        labelRu: "Опал (6+ лет)",
         months: 72,
         id: "premium_tenure_72_month_v2",
         label: "Nitro Opal (6+ Years)",
@@ -265,7 +285,8 @@ export const NITRO_TENURE_BADGES: NitroTenureBadgeDef[] = [
         iconSrc: badgeCdn("5b154df19c53dce2af92c9b61e6be5e2"),
         directoryBadgeId: 1,
         rarity: 5,
-        glowColor: "#078292",
+        glowColor: "#829ae8",
+        matchTokens: ["opal", "опал"],
         link: "https://discord.com/settings/premium"
     }
 ];
@@ -689,24 +710,30 @@ const NITRO_BADGE_MAP = new Map<number, NitroTenureBadgeDef>(
     NITRO_TENURE_BADGES.map(b => [b.level, b])
 );
 
-const NITRO_EVOLUTION_TIERS = NITRO_TENURE_BADGES.filter(b => b.level >= 2);
-
 function isRussianLocale(): boolean {
     return typeof navigator !== "undefined" && /^ru/i.test(navigator.language || "");
 }
 
-function getMonthsAgoDate(months: number, extraDays = 5): Date {
-    const d = new Date();
-    d.setMonth(d.getMonth() - Math.max(0, months));
+function getMonthsAgoDate(months: number, extraDays = 10): Date {
+    const now = new Date();
+    const totalMonths = now.getFullYear() * 12 + now.getMonth() - Math.max(0, months);
+    const targetYear = Math.floor(totalMonths / 12);
+    const targetMonth = ((totalMonths % 12) + 12) % 12;
+    const maxDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+    const d = new Date(
+        targetYear,
+        targetMonth,
+        Math.min(now.getDate(), maxDay),
+        now.getHours(),
+        now.getMinutes(),
+        now.getSeconds()
+    );
     d.setDate(d.getDate() - extraDays);
     return d;
 }
 
 function getYearsAgoDate(years: number): Date {
-    const d = new Date();
-    d.setFullYear(d.getFullYear() - Math.max(1, years));
-    d.setDate(d.getDate() - 5);
-    return d;
+    return getMonthsAgoDate(Math.max(1, years) * 12, 10);
 }
 
 export function getNitroSinceIso(override?: BadgesOverride | null): string | undefined {
@@ -714,17 +741,17 @@ export function getNitroSinceIso(override?: BadgesOverride | null): string | und
     if (level < 1) return undefined;
     const def = NITRO_BADGE_MAP.get(level);
     const months = def?.months ?? 0;
-    return getMonthsAgoDate(months, months > 0 ? 5 : 15).toISOString();
+    return getMonthsAgoDate(months, 10).toISOString();
 }
 
 export function getBoostSinceIso(override?: BadgesOverride | null): string | undefined {
     const level = override?.boostLevel ?? 0;
     if (level < 1) return undefined;
     const def = BOOST_BADGE_MAP.get(level);
-    return getMonthsAgoDate(def?.months ?? 1, 5).toISOString();
+    return getMonthsAgoDate(def?.months ?? 1, 10).toISOString();
 }
 
-function formatSinceDate(months: number, extraDays = 5): string {
+function formatSinceDate(months: number, extraDays = 10): string {
     const d = getMonthsAgoDate(months, extraDays);
     const locale = typeof navigator !== "undefined" && navigator.language ? navigator.language : "en-US";
     try {
@@ -735,7 +762,7 @@ function formatSinceDate(months: number, extraDays = 5): string {
 }
 
 function formatNitroTooltip(def: NitroTenureBadgeDef): string {
-    const dateStr = formatSinceDate(def.months, def.months > 0 ? 5 : 15);
+    const dateStr = formatSinceDate(def.months, 10);
     if (isRussianLocale()) {
         return `Подписчик Nitro с ${dateStr}`;
     }
@@ -743,7 +770,7 @@ function formatNitroTooltip(def: NitroTenureBadgeDef): string {
 }
 
 function formatBoostTooltip(def: BoostBadgeDef): string {
-    const dateStr = formatSinceDate(def.months, 5);
+    const dateStr = formatSinceDate(def.months, 10);
     if (isRussianLocale()) {
         return `Бустит сервер с ${dateStr}`;
     }
@@ -763,19 +790,57 @@ function extractLiveDirectoryIcon(dirBadge: any, tierIdx?: number): string | und
     return typeof url === "string" && url && !url.startsWith("data:") ? url : undefined;
 }
 
+function getTierThreshold(tier: any): number | undefined {
+    if (!tier || typeof tier !== "object") return undefined;
+    if (typeof tier.threshold === "number") return tier.threshold;
+    if (Array.isArray(tier.requirements)) {
+        for (const req of tier.requirements) {
+            if (typeof req?.threshold === "number") return req.threshold;
+        }
+    }
+    return undefined;
+}
+
 function findMatchingNitroTierIndex(tiers: any[], nitroLevel: number): number {
     if (!Array.isArray(tiers) || tiers.length === 0) return -1;
     const def = NITRO_BADGE_MAP.get(nitroLevel);
     if (def) {
+        // 1. Exact tier key match (e.g. "premium" or "premium_tenure_72_month_v2")
         const byExactKey = tiers.findIndex(t => t?.key === def.id);
         if (byExactKey >= 0) return byExactKey;
+
+        // 2. Exact requirement threshold match (0, 1, 3, 6, 12, 24, 36, 60, 72 months)
         if (def.months > 0) {
-            const byMonths = tiers.findIndex(t => {
-                const k = String(t?.key ?? "").toLowerCase();
-                return k.includes(`_${def.months}_month`) || k.includes(`${def.months}m`) || t?.threshold === def.months;
+            const byThreshold = tiers.findIndex(t => getTierThreshold(t) === def.months);
+            if (byThreshold >= 0) return byThreshold;
+        } else {
+            const byStarterThreshold = tiers.findIndex(t => {
+                const th = getTierThreshold(t);
+                return th === 0 || (th === undefined && (!Array.isArray(t?.requirements) || t.requirements.length === 0));
             });
-            if (byMonths >= 0) return byMonths;
+            if (byStarterThreshold >= 0) return byStarterThreshold;
         }
+
+        // 3. Key / localized tier name token match (e.g. "opal"/"опал", "ruby"/"рубин", "72_month")
+        const byKeyOrName = tiers.findIndex(t => {
+            const key = String(t?.key ?? "").toLowerCase();
+            const name = String(t?.name ?? "").toLowerCase();
+            if (def.months > 0 && (key.includes(`_${def.months}_month`) || key.includes(`${def.months}_month`) || key === `${def.months}m`)) {
+                return true;
+            }
+            return def.matchTokens.some(tok => key.includes(tok) || name.includes(tok));
+        });
+        if (byKeyOrName >= 0) return byKeyOrName;
+    }
+
+    // 4. Length-aware positional fallback:
+    //    - 9 tiers (Starter 0m + Bronze 1m .. Opal 72m): level 1..9 -> index 0..8
+    //    - 8 tiers (Bronze 1m .. Opal 72m only):         level 1 -> -1, level 2..9 -> index 0..7
+    if (tiers.length >= NITRO_TENURE_BADGES.length) {
+        return Math.min(tiers.length - 1, Math.max(0, nitroLevel - 1));
+    }
+    if (nitroLevel <= 1) {
+        return -1;
     }
     return Math.min(tiers.length - 1, Math.max(0, nitroLevel - 2));
 }
@@ -786,18 +851,23 @@ function findMatchingBoostTierIndex(tiers: any[], boostLevel: number): number {
     if (def) {
         const byExactKey = tiers.findIndex(t => t?.key === def.id);
         if (byExactKey >= 0) return byExactKey;
+        const byThreshold = tiers.findIndex(t => getTierThreshold(t) === def.months);
+        if (byThreshold >= 0) return byThreshold;
     }
     return Math.min(tiers.length - 1, Math.max(0, boostLevel - 1));
 }
 
 function buildFallbackNitroTiers(): any[] {
     const ru = isRussianLocale();
-    return NITRO_EVOLUTION_TIERS.map(t => ({
+    return NITRO_TENURE_BADGES.map(t => ({
         key: t.id,
-        name: ru ? t.tierNameRu : t.tierName,
-        milestone_text: ru
-            ? (t.months >= 12 ? `${t.months / 12} г. с Nitro` : `${t.months} мес. с Nitro`)
-            : (t.months >= 12 ? `${t.months / 12} yr Nitro` : `${t.months} mo Nitro`),
+        name: ru ? t.labelRu : t.tierName,
+        milestone_text: t.months === 0
+            ? (ru ? "Подписчик Nitro" : "Nitro Subscriber")
+            : ru
+                ? (t.months >= 12 ? `${t.months / 12} г. с Nitro` : `${t.months} мес. с Nitro`)
+                : (t.months >= 12 ? `${t.months / 12} yr Nitro` : `${t.months} mo Nitro`),
+        requirements: t.months > 0 ? [{ threshold: t.months }] : [],
         simple_icon_url: t.iconSrc,
         simple_icon_raster_url: t.iconSrc,
         complex_icon_static_url: t.iconSrc,
@@ -859,15 +929,15 @@ export function buildCustomBadgeEntries(
         const nitro = NITRO_BADGE_MAP.get(nitroLevel);
         if (nitro) {
             const liveDir = rawByDirId.get("1");
-            const tierIdx = nitroLevel >= 2 && liveDir?.tiers
+            const tierIdx = liveDir?.tiers
                 ? findMatchingNitroTierIndex(liveDir.tiers, nitroLevel)
-                : undefined;
-            const liveIcon = nitroLevel >= 2 ? extractLiveDirectoryIcon(liveDir, tierIdx) : undefined;
+                : -1;
+            const liveIcon = tierIdx >= 0 ? extractLiveDirectoryIcon(liveDir, tierIdx) : undefined;
 
             seen.add(nitro.id);
             entries.push({
                 id: nitro.id,
-                name: nitro.label,
+                name: ru ? nitro.labelRu : nitro.label,
                 description: formatNitroTooltip(nitro),
                 icon: nitro.icon,
                 iconSrc: liveIcon ?? nitro.iconSrc,
@@ -1005,32 +1075,39 @@ function toDirectoryBadgeEntry(
     if (entry.directoryBadgeId === 1 && entry.nitroLevel && entry.nitroLevel >= 1) {
         const tiers = hasExistingTiers ? cleanExisting!.tiers : buildFallbackNitroTiers();
         const selectedIdx = findMatchingNitroTierIndex(tiers, entry.nitroLevel);
-        const selectedTier = selectedIdx >= 0 ? tiers[selectedIdx] : tiers[0];
-        const nextTier = selectedIdx >= 0 && selectedIdx + 1 < tiers.length ? tiers[selectedIdx + 1] : null;
+        const selectedTier = selectedIdx >= 0 ? tiers[selectedIdx] : undefined;
+        const nextTier = selectedIdx >= 0
+            ? (selectedIdx + 1 < tiers.length ? tiers[selectedIdx + 1] : null)
+            : (tiers[0] ?? null);
         const nitroDef = NITRO_BADGE_MAP.get(entry.nitroLevel);
-        const targetMonths = nitroDef?.months ?? 1;
-        const obtainedIso = entry.obtainedAt ?? getMonthsAgoDate(Math.max(1, targetMonths), 5).toISOString();
+        const targetMonths = nitroDef?.months ?? 0;
+        const obtainedIso = entry.obtainedAt ?? getMonthsAgoDate(targetMonths, 10).toISOString();
 
-        const tierObtainedAt: Record<string, string> = {
-            ...(cleanExisting?.tier_obtained_at ?? {})
-        };
-        for (let i = 0; i <= Math.max(0, selectedIdx); i++) {
-            if (tiers[i]?.key) {
-                tierObtainedAt[tiers[i].key] = obtainedIso;
+        // Populate ONLY tiers up to selectedIdx so higher tiers never stay spuriously unlocked.
+        const tierObtainedAt: Record<string, string> = {};
+        if (selectedIdx >= 0) {
+            for (let i = 0; i <= selectedIdx; i++) {
+                if (tiers[i]?.key) {
+                    tierObtainedAt[tiers[i].key] = obtainedIso;
+                }
             }
         }
 
+        const selectedThreshold = getTierThreshold(selectedTier) ?? targetMonths;
+        const nextThreshold = getTierThreshold(nextTier) ?? selectedThreshold;
         const nextProgress = Array.isArray(cleanExisting?.progress)
             ? cleanExisting!.progress.map((p: any) => ({
                 ...p,
-                current: typeof selectedTier?.threshold === "number" ? selectedTier.threshold : targetMonths
+                current: selectedThreshold,
+                threshold: nextThreshold,
+                progress_helper_text: undefined
             }))
             : cleanExisting?.progress;
 
         const tierSimple = selectedTier?.simple_icon_url ?? entry.iconSrc;
         const tierRaster = selectedTier?.simple_icon_raster_url ?? tierSimple;
         const tierComplexStatic = selectedTier?.complex_icon_static_url ?? tierSimple;
-        const tierComplexAnim = selectedTier?.complex_icon_animated_url ?? cleanExisting?.complex_icon_animated_url;
+        const tierComplexAnim = selectedTier?.complex_icon_animated_url;
 
         return {
             ...(cleanExisting ?? {}),
@@ -1039,10 +1116,10 @@ function toDirectoryBadgeEntry(
             description: cleanExisting?.description ?? entry.description,
             info_label: undefined,
             rarity: selectedTier?.rarity ?? entry.rarity ?? cleanExisting?.rarity ?? 1,
-            simple_icon_url: entry.nitroLevel === 1 ? entry.iconSrc : tierSimple,
-            simple_icon_raster_url: entry.nitroLevel === 1 ? entry.iconSrc : tierRaster,
-            complex_icon_static_url: entry.nitroLevel === 1 ? entry.iconSrc : tierComplexStatic,
-            complex_icon_animated_url: entry.nitroLevel === 1 ? undefined : tierComplexAnim,
+            simple_icon_url: tierSimple,
+            simple_icon_raster_url: tierRaster,
+            complex_icon_static_url: tierComplexStatic,
+            complex_icon_animated_url: tierComplexAnim,
             obtained_at: obtainedIso,
             tier_obtained_at: tierObtainedAt,
             owned: true,
@@ -1426,17 +1503,18 @@ export function BadgesEditor({
                     </button>
                     {NITRO_TENURE_BADGES.map(nitro => {
                         const active = nitroLevel === nitro.level;
-                        const liveTierIdx = nitro.level >= 2 && liveNitroDir?.tiers
+                        const liveTierIdx = liveNitroDir?.tiers
                             ? findMatchingNitroTierIndex(liveNitroDir.tiers, nitro.level)
-                            : undefined;
-                        const iconSrc = (nitro.level >= 2 ? extractLiveDirectoryIcon(liveNitroDir, liveTierIdx) : undefined)
+                            : -1;
+                        const iconSrc = (liveTierIdx >= 0 ? extractLiveDirectoryIcon(liveNitroDir, liveTierIdx) : undefined)
                             ?? nitro.iconSrc;
+                        const labelText = ru ? nitro.labelRu : nitro.label;
                         return (
                             <button
                                 key={nitro.id}
                                 type="button"
                                 disabled={busy}
-                                title={`${nitro.label} — ${formatNitroTooltip(nitro)}`}
+                                title={`${labelText} — ${formatNitroTooltip(nitro)}`}
                                 className={cl("boostCard", active && "boostCardSelected")}
                                 style={active && nitro.glowColor ? {
                                     borderColor: nitro.glowColor,
@@ -1444,7 +1522,7 @@ export function BadgesEditor({
                                 } : undefined}
                                 onClick={() => selectNitroLevel(nitro.level)}
                             >
-                                <img src={iconSrc} alt={nitro.label} className={cl("boostCardIcon")} />
+                                <img src={iconSrc} alt={labelText} className={cl("boostCardIcon")} />
                                 <Span size="xs" weight={active ? "semibold" : "medium"}>{nitro.shortLabel}</Span>
                             </button>
                         );
