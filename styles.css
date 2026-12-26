@@ -1307,16 +1307,65 @@
     }
 }
 
-/* Native Clan Tag alignment fix inside Discord profile cards (overrides .guildTagPill margin: 0 auto) */
+/* Native Clan Tag alignment & anti-squish styles inside Discord chat, member list, and profiles */
 .vc-editSelf-nativeClanTag {
     display: inline-flex !important;
     align-items: center !important;
+    justify-content: center !important;
+    gap: 4px !important;
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    width: max-content !important;
+    min-width: fit-content !important;
+    max-width: none !important;
+    padding: 1px 6px !important;
+    height: 18px !important;
+    min-height: 18px !important;
+    line-height: 1 !important;
     margin-left: 6px !important;
     margin-right: 0 !important;
     margin-top: 0 !important;
     margin-bottom: 0 !important;
-    flex-shrink: 0 !important;
+    box-sizing: border-box !important;
     vertical-align: middle !important;
+    overflow: visible !important;
+}
+
+.vc-editSelf-nativeClanTag > span {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    width: max-content !important;
+    min-width: fit-content !important;
+    max-width: none !important;
+    height: 100% !important;
+    line-height: 1 !important;
+    overflow: visible !important;
+    -webkit-line-clamp: unset !important;
+}
+
+.vc-editSelf-nativeClanTag img,
+.vc-editSelf-nativeClanTag svg {
+    width: 12px !important;
+    height: 12px !important;
+    min-width: 12px !important;
+    min-height: 12px !important;
+    max-width: 12px !important;
+    max-height: 12px !important;
+    flex-shrink: 0 !important;
+    object-fit: contain !important;
+    margin: 0 !important;
+    display: block !important;
+}
+
+.vc-editSelf-nativeClanTag span[aria-hidden="true"] {
+    white-space: nowrap !important;
+    overflow: visible !important;
+    flex-shrink: 0 !important;
+    line-height: 1 !important;
+    display: inline-block !important;
 }
 
 .vc-editSelf-livePreviewHeader {
@@ -1775,24 +1824,29 @@
 }
 
 .vc-editSelf-clanChip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 20px;
-    padding: 0 6px;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    width: max-content !important;
+    min-width: fit-content !important;
+    height: 18px !important;
+    padding: 1px 6px !important;
+    box-sizing: border-box !important;
     border-radius: 5px;
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.14);
     font-size: 11px;
     font-weight: 700;
-    line-height: 1;
+    line-height: 1 !important;
     color: var(--text-normal, #f2f3f5);
     vertical-align: middle;
 }
 
 .vc-editSelf-clanChipCompact {
-    height: 18px;
-    padding: 0 5px;
+    height: 18px !important;
+    padding: 1px 6px !important;
     font-size: 10.5px;
 }
 
@@ -1801,16 +1855,22 @@
 }
 
 .vc-editSelf-clanChipIcon {
-    width: 13px;
-    height: 13px;
-    border-radius: 3px;
-    object-fit: cover;
-    display: block;
-    flex-shrink: 0;
+    width: 12px !important;
+    height: 12px !important;
+    min-width: 12px !important;
+    min-height: 12px !important;
+    border-radius: 2px;
+    object-fit: contain !important;
+    display: block !important;
+    flex-shrink: 0 !important;
 }
 
 .vc-editSelf-clanChipText {
     letter-spacing: 0.02em;
+    white-space: nowrap !important;
+    overflow: visible !important;
+    flex-shrink: 0 !important;
+    line-height: 1 !important;
 }
 
 .vc-editSelf-clanModeRow {

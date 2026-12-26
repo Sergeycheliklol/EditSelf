@@ -1713,6 +1713,10 @@ export default definePlugin({
                 {
                     match: /(?<=guildId:(\i),guildTag:\i,guildBadge:\i,className:)(\i)\(\)\((\i\.\i),(\i),(\i)\)/,
                     replace: "$2()($3,$4,$5,$self.getCustomClanClassName(arguments[0]?.userId,$1))"
+                },
+                {
+                    match: /(?<=guildId:(\i),guildTag:\i,guildBadge:\i,className:)(\i)(?=,textVariant:\i,textColor:\i,badgeSize:\i,inline:\i,innerRef:)/,
+                    replace: "($2?`${$2} `:\"\")+($self.getCustomClanClassName(arguments[0]?.userId,$1)??\"\")"
                 }
             ]
         },
